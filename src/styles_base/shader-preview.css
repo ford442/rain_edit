@@ -1,0 +1,253 @@
+/* Live shader preview pane (src/editor/ShaderPreview.js) and global search
+   results (src/editor/GlobalSearch.js). The pane floats above every rain
+   layer so shader output stays readable at any editor depth. */
+
+.shader-preview {
+  position: fixed;
+  top: 96px;
+  right: 18px;
+  z-index: 900;
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  border: 1px solid rgba(0, 229, 255, 0.35);
+  border-radius: 8px;
+  background: rgba(6, 12, 22, 0.82);
+  box-shadow: 0 12px 32px rgba(0, 0, 0, 0.6), 0 0 24px rgba(0, 229, 255, 0.15);
+  backdrop-filter: blur(8px);
+  -webkit-backdrop-filter: blur(8px);
+  color: #cfefff;
+  font: 12px/1.4 "JetBrains Mono", monospace;
+  overflow: hidden;
+}
+
+.shader-preview[hidden] {
+  display: none;
+}
+
+.shader-preview__header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 4px 8px;
+  border-bottom: 1px solid rgba(0, 229, 255, 0.2);
+  color: #00e5ff;
+}
+
+.shader-preview__title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.shader-preview__toggle {
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  cursor: pointer;
+  padding: 0 4px;
+}
+
+.shader-preview__stage {
+  position: relative;
+  width: 280px;
+  height: 158px;
+  background:
+    repeating-conic-gradient(rgba(255, 255, 255, 0.04) 0% 25%, transparent 0% 50%) 0 0 / 16px 16px;
+}
+
+.shader-preview__canvas {
+  display: block;
+  width: 280px;
+  height: 158px;
+}
+
+.shader-preview__canvas[hidden] {
+  display: none;
+}
+
+.shader-preview__status {
+  padding: 4px 8px;
+  max-height: 4.2em;
+  overflow: hidden;
+  white-space: pre-wrap;
+  word-break: break-word;
+}
+
+.shader-preview[data-status="error"] {
+  border-color: rgba(255, 64, 96, 0.7);
+}
+
+.shader-preview[data-status="error"] .shader-preview__status {
+  color: #ff8095;
+}
+
+.shader-preview[data-status="unavailable"] .shader-preview__status {
+  color: #9fb3c8;
+}
+
+.shader-preview.collapsed .shader-preview__stage {
+  display: none;
+}
+
+/* ── Global search ─────────────────────────────────────────────────────── */
+
+.global-search-results {
+  margin-top: 6px;
+  max-height: 240px;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  font: 11px/1.35 "JetBrains Mono", monospace;
+}
+
+.global-search-results[hidden] {
+  display: none;
+}
+
+.global-search-result {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  gap: 2px 6px;
+  padding: 3px 6px;
+  border: 0;
+  border-left: 2px solid transparent;
+  border-radius: 4px;
+  background: rgba(0, 229, 255, 0.05);
+  color: #cfefff;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+.global-search-result:hover,
+.global-search-result.selected {
+  background: rgba(0, 229, 255, 0.16);
+  border-left-color: #00e5ff;
+}
+
+.global-search-result__where {
+  color: #00e5ff;
+  white-space: nowrap;
+}
+
+.global-search-result__text {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: #9fc4d8;
+}
+
+.global-search-result__text mark {
+  background: rgba(255, 214, 0, 0.3);
+  color: #fff;
+}
+
+.global-search-summary {
+  color: #7fa6bb;
+  padding: 2px 6px;
+}
+
+/* Echo-layer pings: radar blips at each hit document (positioned in JS). */
+#search-ping-layer {
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  z-index: 16;
+}
+
+.search-ping {
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  margin: -9px 0 0 -9px;
+  border-radius: 50%;
+  background: radial-gradient(circle, #00e5ff 0 3px, transparent 4px);
+  opacity: var(--ping-opacity, 1);
+}
+
+.search-ping::before,
+.search-ping::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  border: 2px solid #00e5ff;
+  border-radius: 50%;
+  animation: search-ping 1.8s ease-out infinite;
+  animation-delay: var(--ping-delay, 0s);
+}
+
+.search-ping::after {
+  animation-delay: calc(var(--ping-delay, 0s) + 0.6s);
+}
+
+.search-ping.reference {
+  background: radial-gradient(circle, #ffd600 0 3px, transparent 4px);
+}
+
+.search-ping.reference::before,
+.search-ping.reference::after {
+  border-color: #ffd600;
+}
+
+.search-ping__label {
+  position: absolute;
+  left: 14px;
+  top: -4px;
+  padding: 0 4px;
+  border-radius: 3px;
+  background: rgba(6, 12, 22, 0.8);
+  color: #00e5ff;
+  font: 10px/1.4 "JetBrains Mono", monospace;
+  white-space: nowrap;
+}
+
+@keyframes search-ping {
+  from {
+    transform: scale(0.4);
+    opacity: 0.9;
+  }
+  to {
+    transform: scale(3.2);
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .search-ping::before,
+  .search-ping::after {
+    animation: none;
+  }
+}
+
+.editor-search-hit {
+  background: rgba(255, 214, 0, 0.25);
+  outline: 1px solid rgba(255, 214, 0, 0.5);
+}
+
+/* ── Editor widgets vs. depth ─────────────────────────────────────────────
+   The find widget, multi-cursor and suggest/hover widgets live inside #editor,
+   so they share its depth stacking context: in front of #rain-front at
+   depth 2, behind both rain layers at depth 0. Keep them on top *within* the
+   editor and dim them when sunk, so they read as part of the document. */
+#editor .find-widget,
+#editor .overflowingContentWidgets,
+#editor .monaco-hover {
+  z-index: 50;
+}
+
+#editor[data-depth="0"] .find-widget {
+  opacity: 0.75;
+}
+
+#editor[data-depth="2"] .find-widget {
+  box-shadow: 0 0 16px rgba(0, 229, 255, 0.35);
+}
+
+#editor .cursors-layer .cursor.secondary {
+  background-color: rgba(0, 229, 255, 0.6);
+}

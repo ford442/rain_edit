@@ -1,18 +1,8 @@
-const LANGUAGE_BY_EXT = {
-  js: "javascript",
-  jsx: "javascript",
-  ts: "typescript",
-  tsx: "typescript",
-  json: "json",
-  html: "html",
-  css: "css",
-  md: "markdown",
-  py: "python",
-  glsl: "glsl",
-  wgsl: "wgsl",
-  frag: "glsl",
-  vert: "glsl",
-};
+import {
+  isShaderLanguage,
+  languageForFileName,
+  resolveDocumentLanguage,
+} from "../editor/languages/fileLanguages.js";
 
 /**
  * @param {HTMLElement | null} btn
@@ -141,13 +131,19 @@ export function createFileActions({
       let fileData;
       if (isRemote) {
         const content = await storageAPI.getVPSFile(eventFileData.vpsPath);
-        const ext = name.split(".").pop().toLowerCase();
-        fileData = { content, language: LANGUAGE_BY_EXT[ext] || "plaintext" };
+        fileData = { content, language: languageForFileName(name) };
       } else {
         fileData = await storageAPI.getFileContent(id, type);
       }
 
-      const newFileId = tabManager.addFile(name, fileData.content, fileData.language);
+      // The shader endpoint reports one language for GLSL and WGSL alike:
+      // let the file name (or a source sniff) decide for shaders.
+      const hint = fileData.language;
+      const language =
+        isShaderLanguage(hint) || hint === "plaintext"
+          ? resolveDocumentLanguage({ name, content: fileData.content, hint })
+          : hint;
+      const newFileId = tabManager.addFile(name, fileData.content, language);
       const newFile = tabManager.files.find((f) => f.id === newFileId);
       if (newFile) {
         if (isRemote) {

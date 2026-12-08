@@ -3,7 +3,7 @@
 // are generated from the view-mode registry at load time, so the trusted
 // public API is declared here. Keep in sync with src/TabManager.js.
 
-import type * as monaco from "monaco-editor";
+import type * as monaco from "monaco-editor/editor.js";
 import type { EchoLayer } from "./tabManager/EchoLayer.js";
 
 /** An open document tracked by the TabManager. */
@@ -14,9 +14,11 @@ export interface TabFile {
   depth: 0 | 1 | 2;
   model?: monaco.editor.ITextModel;
   isImage?: boolean;
+  /** Image tabs: the image URL. */
+  url?: string | null;
   noteName?: string;
   cabinetType?: string;
-  cabinetId?: string;
+  cabinetId?: string | number;
   vpsPath?: string;
   localPath?: string;
   opfsPath?: string;
@@ -53,8 +55,13 @@ export class TabManager {
 
   /** Add a new document; returns its id. */
   addFile(name: string, content?: string, language?: string): number;
-  /** Switch the active document and apply its saved depth. */
+  /**
+   * Switch the active document and apply its saved depth. Captures the
+   * outgoing tab's cursor/selection and restores the incoming one's.
+   */
   setActive(id: number): void;
+  /** Set a document's depth directly (clamped to [0, 2]); splashes like adjustDepth. */
+  setDepth(id: number, depth: number): void;
   /** Increment/decrement the active document's depth, clamped to [0, 2]. */
   adjustDepth(delta: number): void;
   /** Apply a depth level to the editor element (z-index only). */
@@ -91,6 +98,10 @@ export class TabManager {
   _renderEchoes(): void;
   /** Recompute echo placements without rebinding (archway scroll, resize). */
   relayoutEchoes(): void;
+  /** Re-render the tab strip (dirty markers, depth badges). */
+  _renderTabs(): void;
+  /** Next id handed out by addFile (reset by a session restore). */
+  _nextId: number;
   /** Show a transient status toast. */
   _showToast(message: string, isError?: boolean): void;
 

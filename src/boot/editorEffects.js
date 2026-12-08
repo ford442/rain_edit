@@ -18,8 +18,8 @@ function restartClass(echo, cls, ms) {
  * resonance, atmosphere, portals, and typing particles.
  *
  * @param {{
- *   editor: import("monaco-editor").editor.IStandaloneCodeEditor,
- *   monaco: typeof import("monaco-editor"),
+ *   editor: import("monaco-editor/editor.js").editor.IStandaloneCodeEditor,
+ *   monaco: typeof import("monaco-editor/editor.js"),
  *   editorEl: HTMLElement,
  *   echoLayerEl: HTMLElement | null,
  *   tabManager: import("../TabManager.js").TabManager,

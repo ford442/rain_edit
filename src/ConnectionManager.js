@@ -1,8 +1,65 @@
+/**
+ * Radar/minimap blips: reference cards, echo documents, and search pings.
+ *
+ * `createApp()` constructs it as `(connectionsCanvas, referenceManager)`;
+ * a 2D context for `drawRadar` is optional (third argument).
+ * Search pings (src/editor/GlobalSearch.js → `setSearchPings`) are drawn on
+ * the holographic minimap via `drawSearchPings`.
+ */
 export class ConnectionManager {
-  constructor(radarCanvas, radarCtx, referenceManager = null) {
+  /**
+   * @param {HTMLCanvasElement | null} radarCanvas
+   * @param {{ getCards(): Element[] } | null} [referenceManager]
+   * @param {CanvasRenderingContext2D | null} [radarCtx]
+   */
+  constructor(radarCanvas, referenceManager = null, radarCtx = null) {
     this.radarCanvas = radarCanvas;
     this.radarCtx = radarCtx;
     this.referenceManager = referenceManager;
+    /** @type {Array<{ x: number, y: number, kind: string, depth: number, count: number }>} */
+    this.searchPings = [];
+  }
+
+  /**
+   * Global-search hits as viewport-normalized blips ({ x, y } in [0, 1]).
+   * @param {Array<{ x: number, y: number, kind: string, depth: number, count: number }>} pings
+   */
+  setSearchPings(pings) {
+    this.searchPings = Array.isArray(pings) ? pings : [];
+  }
+
+  getSearchPings() {
+    return this.searchPings;
+  }
+
+  /**
+   * Pulsing rings for each search ping, onto any 2D context of size w × h.
+   * Deeper documents (depth 0) pulse dimmer and smaller.
+   * @param {CanvasRenderingContext2D} ctx
+   * @param {number} w
+   * @param {number} h
+   * @param {number} time seconds
+   */
+  drawSearchPings(ctx, w, h, time) {
+    if (!ctx || this.searchPings.length === 0) return;
+    ctx.save();
+    this.searchPings.forEach((ping, i) => {
+      const x = ping.x * w;
+      const y = ping.y * h;
+      const phase = (time * 0.8 + i * 0.17) % 1;
+      const strength = 0.45 + 0.275 * (ping.depth ?? 1);
+      const color = ping.kind === "reference" ? "255, 214, 0" : "0, 229, 255";
+      ctx.beginPath();
+      ctx.arc(x, y, 2 + strength * 2, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(${color}, ${strength})`;
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(x, y, 3 + phase * 10 * strength, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${color}, ${(1 - phase) * strength})`;
+      ctx.lineWidth = 1.5;
+      ctx.stroke();
+    });
+    ctx.restore();
   }
 
   drawRadar(time) {

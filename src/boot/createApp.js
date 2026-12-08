@@ -42,6 +42,8 @@ import { inputManager as sharedInputManager } from "../interactions/InputManager
 import { initEchoDocumentInteractions } from "../interactions/EchoDocumentInteractions.js";
 import { initDepthGestures } from "../interactions/initDepthGestures.js";
 import { initInteractions } from "../interactions/initInteractions.js";
+import { ShaderPreview } from "../editor/ShaderPreview.js";
+import { GlobalSearch } from "../editor/GlobalSearch.js";
 
 /**
  * @typedef {object} CreateAppOptions
@@ -289,7 +291,9 @@ export function createApp({ doc = document, win = window, clock = appClock } = {
     doc,
   }).init();
   const wiper = new Wiper({ clock }).init();
-  const minimap = refs.radarCanvas ? new HolographicMinimap("radar-canvas") : null;
+  const minimap = refs.radarCanvas
+    ? new HolographicMinimap("radar-canvas", { pings: connectionManager })
+    : null;
 
   // ── Listeners, dock, editor, keyboard ───────────────────────────────────
   const fileActions = createFileActions({
@@ -347,6 +351,18 @@ export function createApp({ doc = document, win = window, clock = appClock } = {
     atmosphere,
     portals,
   });
+  // Editor tooling: live GLSL/WGSL preview + depth-aware workspace search.
+  const shaderPreview = new ShaderPreview({ editor, monaco, tabManager, clock, host: doc.body, doc }).init();
+  const globalSearch = new GlobalSearch({
+    input: refs.globalSearch,
+    tabManager,
+    referenceManager,
+    connectionManager,
+    editor,
+    doc,
+    win,
+  }).init();
+  setAppContext({ shaderPreview, globalSearch });
   focusDepth.updateVisuals();
   portals.scan();
   atmosphere.start(clock);
@@ -494,6 +510,8 @@ export function createApp({ doc = document, win = window, clock = appClock } = {
     minimap,
     gestures,
     fileActions,
+    shaderPreview,
+    globalSearch,
     /** Resolves once the rain layers are live. */
     rainReady,
     /** Resolves once the workspace session restore (or demo seed) finished. */

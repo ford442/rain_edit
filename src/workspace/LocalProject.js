@@ -1,6 +1,7 @@
 /**
  * Local project mode: File System Access API, drag-drop folders, OPFS sandbox.
  */
+import { languageForFileName } from "../editor/languages/fileLanguages.js";
 
 const TEXT_EXT = new Set([
   "js",
@@ -19,6 +20,9 @@ const TEXT_EXT = new Set([
   "frag",
   "vert",
   "wgsl",
+  "fs",
+  "vs",
+  "comp",
   "py",
   "rs",
   "toml",
@@ -29,25 +33,6 @@ const TEXT_EXT = new Set([
   "env",
 ]);
 
-const LANG_BY_EXT = {
-  js: "javascript",
-  mjs: "javascript",
-  cjs: "javascript",
-  ts: "typescript",
-  tsx: "typescript",
-  jsx: "javascript",
-  json: "json",
-  md: "markdown",
-  css: "css",
-  html: "html",
-  htm: "html",
-  py: "python",
-  rs: "rust",
-  glsl: "plaintext",
-  frag: "plaintext",
-  vert: "plaintext",
-  wgsl: "plaintext",
-};
 
 function extOf(name) {
   const i = name.lastIndexOf(".");
@@ -55,7 +40,7 @@ function extOf(name) {
 }
 
 function languageFor(name) {
-  return LANG_BY_EXT[extOf(name)] || "plaintext";
+  return languageForFileName(name);
 }
 
 function isProbablyText(name) {

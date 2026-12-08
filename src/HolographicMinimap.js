@@ -5,7 +5,13 @@ import { create2DContext } from "./rendering/create2DContext.js";
  * (registered in `createApp()`); `active` gates the task.
  */
 export class HolographicMinimap {
-  constructor(canvasId) {
+  /**
+   * @param {string} canvasId
+   * @param {{ pings?: { drawSearchPings(ctx: CanvasRenderingContext2D, w: number, h: number, t: number): void } | null }} [options]
+   *   `pings`: ConnectionManager — global-search hits drawn as radar blips.
+   */
+  constructor(canvasId, { pings = null } = {}) {
+    this.pings = pings;
     this.canvas = document.getElementById(canvasId);
     this.active = Boolean(this.canvas);
     if (!this.canvas) return;
@@ -69,6 +75,9 @@ export class HolographicMinimap {
       this.ctx.fillRect(x, y, docW, docH);
       this.ctx.strokeRect(x, y, docW, docH);
     });
+
+    // Global-search hits ping on the radar (ConnectionManager owns them).
+    this.pings?.drawSearchPings(this.ctx, w, h, performance.now() / 1000);
 
     // Draw radar sweep
     this.radarAngle += 0.05;

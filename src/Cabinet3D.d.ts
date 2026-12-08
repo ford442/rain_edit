@@ -3,7 +3,7 @@
 
 import type { StorageAPI } from "./StorageAPI.js";
 import type { TabManager } from "./TabManager.js";
-import type * as monaco from "monaco-editor";
+import type * as monaco from "monaco-editor/editor.js";
 
 export interface Cabinet3DOptions {
   preserveDrawingBuffer?: boolean;

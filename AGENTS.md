@@ -10,7 +10,8 @@ This document contains project-specific context for AI coding agents. If you are
 
 Key product features:
 
-- Monaco editor with transparent cyberpunk theme.
+- Monaco editor with transparent cyberpunk theme; GLSL/WGSL highlighting and a live shader preview with inline compile errors.
+- Depth-aware global search across every open tab and reference card, shown as echo-layer pings.
 - Dual WebGL rain layers (front and back) driven by a dynamic water-map simulation.
 - Reference layer: floating markdown note cards with lantern, spotlight, frost, and rain-shield effects.
 - Connection manager / holographic minimap: draws animated canvas lines and a radar view of reference cards and echo documents.
@@ -30,7 +31,7 @@ Key product features:
 | -------------- | --------------------------------------------------------------------------------------------- |
 | Build tool     | Vite 5                                                                                        |
 | Language       | Vanilla ES modules (JavaScript), no TypeScript                                                |
-| Editor         | `monaco-editor` v0.43.0 (workers configured in `src/editor/setupMonaco.js`)                  |
+| Editor         | `monaco-editor` v0.56.0 via tree-shaken entry points in `src/editor/setupMonaco.js` (see `docs/editor.md`) |
 | 3D graphics    | `three` v0.183.2 (used only in `Cabinet3D.js`)                                                |
 | Shaders        | Custom WebGL in `RainLayer.js`; GLSL ES 3.00 + ES 1.00 fallback copies imported with Vite `?raw` |
 | Styling        | `src/styles_{base,views,echo,ui}.css` (merged from legacy shards), heavy use of CSS variables |
@@ -65,7 +66,13 @@ root/
                           # FocusDepth, CinematicFocus, Wiper, PortalMasks, Sonar,
                           # particles, zScan, tearSound, editorResonance
     editor/
-      setupMonaco.js      # Sole Monaco language/worker registration point
+      setupMonaco.js      # Sole Monaco runtime import: 0.56 entry points, languages, workers (typed)
+      languages/          # glsl.js (in-repo Monarch) + fileLanguages.js (THE file-name → language map) (typed)
+      ShaderPreview.js    # #shader-preview pane: GLSL (WebGL) / WGSL (WebGPU) compile → markers + preview (typed)
+      shaderPreviewCore.js # Pure: mainImage wrapping, ShaderLog/WGSL messages → markers (typed)
+      GlobalSearch.js     # #global-search: result list, echo pings, jump to hit (typed)
+      searchCore.js       # Pure workspace search over tab models + reference cards (typed)
+      cursorState.js      # Cursor/selection capture/restore per TabFile (typed)
     interactions/
       InputManager.js     # Unified keyboard registry + cheatsheet
       InputRegistry.js    # Listener lifecycle/disposal helper
@@ -98,6 +105,7 @@ root/
       sanitize.js         # escapeHtml + allowlist DOM rebuild (Monaco tokens, markdown) (typed)
     rendering/
       createGLContext.js  # Shared WebGL2-first context policy + DPR sizing (typed)
+      createGPUContext.js # Shared WebGPU adapter/device + canvas context (shader preview) (typed)
       create2DContext.js  # The 2D context policy (alpha/desynchronized/willReadFrequently) (typed)
       shaderProgram.js    # ES 3.00/1.00 variant pick, compile/link → structured ShaderLog (typed)
       Compositor.js       # Front rain pass inside the cabinet's WebGL2 context (typed)
@@ -151,6 +159,7 @@ root/
                           # (toolchain pinned by rust-toolchain.toml; wasm + manifest checked in)
   docs/
     workspace-session.md  # Session schema, StorageAPI sync, local project mode
+    editor.md             # Monaco 0.56 wiring, GLSL/WGSL, shader preview, global search
     depth-interactions.md # Depth/reveal/lens gesture families and which src/interactions/ class owns each
     rendering-contexts.md # GL/2D context policy, shaders, diagnostics, cabinet compositing, Safari notes
     water-map-sim.md      # Water-map backends, wasm build + CI guard, weather system
@@ -172,7 +181,8 @@ root/
 - `ConnectionManager` draws on the radar canvas (`#radar-canvas`) using 2D canvas. It receives reference card data from `ReferenceManager` and echo targets from the DOM.
 - `StorageAPI` is a thin REST client. It is consumed by `Cabinet3D`, `VPSFileBrowser`, and `main.js`.
 - `Cabinet3D` dispatches a custom `fileCubeClicked` event on `window`; `boot/fileActions.js` handles it to open files and adjust depth focus.
-- `createGLContext` and `create2DContext` are the only context factories (`tests/architecture.test.js` fails on any other `getContext(`). Rain prefers WebGL2, falls back to WebGL1, and uses non-antialiased, non-preserved drawing buffers. Rain shaders are GLSL ES 3.00 on WebGL2 and the `*.es100.*` copies on WebGL1 — never rewritten at runtime; edit both copies together (`tests/shaders.test.js`). See `docs/rendering-contexts.md` before changing attributes or frame order.
+- Editor tooling lives in `src/editor/` (see `docs/editor.md`). `setupMonaco.js` is the only runtime importer of `monaco-editor` (never the bare `monaco-editor` entry, which loads every language + the LSP client) and the only place languages/workers are registered — `tests/architecture.test.js` enforces both. Map file names to languages only through `editor/languages/fileLanguages.js`. `ShaderPreview` (AppClock task `shader-preview`) and `GlobalSearch` are constructed in `createApp()` and published as `appContext.shaderPreview` / `appContext.globalSearch`; search pings reach the minimap through `ConnectionManager.setSearchPings()`.
+- `createGLContext`, `create2DContext` and `createGPUCanvasContext` (`src/rendering/createGPUContext.js`) are the only context factories (`tests/architecture.test.js` fails on any other `getContext(`). Rain prefers WebGL2, falls back to WebGL1, and uses non-antialiased, non-preserved drawing buffers. Rain shaders are GLSL ES 3.00 on WebGL2 and the `*.es100.*` copies on WebGL1 — never rewritten at runtime; edit both copies together (`tests/shaders.test.js`). See `docs/rendering-contexts.md` before changing attributes or frame order.
 - `RainLayer` caches texture sources and uniform values, idles the AppClock `rain` task on context loss, rebuilds GPU resources on restoration, and resumes only after both rain contexts are healthy. Shader build failures don't throw: they land in `getDiagnostics().shaderLog` (and the `?shaderDebug=1` overlay). The cabinet has no loop of its own: the `rain` task renders it and — via `src/rendering/Compositor.js` — draws the front rain pass *inside the cabinet's WebGL2 context* (GPU copy of the cabinet frame, no cross-context upload; `#rain-front` is suspended meanwhile). `?cabinetCompositing=upload` keeps the old cross-context upload path. A fallback `cabinet` task renders it only when rain can't. Inspect with `rainScene.getCompositingDiagnostics()`.
 - `window.tabManager` is intentionally exposed on the global object for manual/debug automation. Smoke tests read everything else from the live `/src/appContext.js` module (`await import("/src/appContext.js")` in the page).
 - Water-map simulation lives behind `src/rain/WaterMapSim.js`. It prefers an off-main-thread worker (`js` OffscreenCanvas or `wasm` Rust pixel sim in `crates/rain-sim`), and falls back to `src/vendor/raindrops.js` on the main thread. Toggle with the dock **Rain Sim** control, `?rainSim=wasm|js|main|auto`, or `localStorage['rain-edit:rainSimBackend']`. Rebuild the wasm artifact with `npm run build:wasm` (Vite imports `src/rain/wasm/rain_sim.wasm` via `?url` — no public/ copy).
@@ -267,9 +277,12 @@ How it works:
   frame clock `src/runtime/AppClock.js`, the boot seam
   `src/boot/createApp.js` + `domRefs.js`, the echo seam
   `src/tabManager/EchoLayer.js` + `layouts/*.js` + `viewModes.js` +
-  `constants.js`, `src/dom/sanitize.js`, and the rendering seam
-  `src/rendering/{create2DContext,shaderProgram,Compositor,ShaderDebugOverlay}.js`
-  + `src/shaders/index.js`. Do not put `// @ts-check` on a file
+  `constants.js`, `src/dom/sanitize.js`, the rendering seam
+  `src/rendering/{create2DContext,createGPUContext,shaderProgram,Compositor,ShaderDebugOverlay}.js`
+  + `src/shaders/index.js`, the shared-refs module `src/appContext.js`, the
+  workspace seam `src/workspace/{WorkspaceSession,sessionSchema}.js`, and the
+  editor seam `src/editor/{setupMonaco,ShaderPreview,shaderPreviewCore,GlobalSearch,searchCore,cursorState}.js`
+  + `src/editor/languages/*.js`. Do not put `// @ts-check` on a file
   that doesn't pass — it is checked as soon as a typed seam imports it.
 - **Untyped manager bodies** (`TabManager`, the mixin-composed `Cabinet3D`) and the WebGL-heavy
   `RainLayer` have **authored sibling `.d.ts` files** (`TabManager.d.ts`,
@@ -385,6 +398,20 @@ export const MY_PASS = Object.freeze({ name: "my.frag", es300: myFrag, es100: my
 
 Pass the bundle to `new RainLayer(canvas, { fragment: MY_PASS })`. The source
 is compiled verbatim (`?raw`), so compile-log line numbers match the file.
+
+### Editor languages, shader preview, search
+
+```js
+import { languageForFileName } from "./src/editor/languages/fileLanguages.js";
+tabManager.addFile("ripple.frag", source, languageForFileName("ripple.frag")); // "glsl"
+appContext.shaderPreview.getDiagnostics(); // { status, api, markers, previewing, … }
+appContext.globalSearch.search("thunder"); // list + echo pings; jumpTo(hit) → depth 2
+```
+
+A new language Monaco ships: add its `languages/definitions/<id>/register.js`
+import to `setupMonaco.js` and its extensions to `fileLanguages.js`. One Monaco
+lacks: a data-only Monarch module next to `glsl.js`, registered in
+`registerCustomLanguages()`. Preview uniforms/conventions: `docs/editor.md`.
 
 ### Depth system
 

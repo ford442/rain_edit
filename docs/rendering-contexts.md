@@ -1,11 +1,16 @@
 # Rendering contexts
 
-Two factories own every canvas context in `src/` (enforced by
+Three factories own every canvas context in `src/` (enforced by
 `tests/architecture.test.js`):
 
-- `src/rendering/createGLContext.js`: WebGL contexts (rain layers, cabinet).
+- `src/rendering/createGLContext.js`: WebGL contexts (rain layers, cabinet,
+  the shader preview pane).
 - `src/rendering/create2DContext.js`: 2D contexts (matrix, dust, fog, radar,
   water map, drop atlas, cabinet labels, veil mask, rain worker).
+- `src/rendering/createGPUContext.js`: WebGPU — one lazily requested shared
+  adapter/device (`requestSharedGPU`, cleared on device loss) and canvas
+  contexts configured with the preferred format (`createGPUCanvasContext`).
+  Only the WGSL shader preview (`docs/editor.md`) uses it today.
 
 Keep context attributes there instead of calling `canvas.getContext()` in
 feature code.
