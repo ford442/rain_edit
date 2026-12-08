@@ -23,6 +23,21 @@ Rain-edit persists a **storm layout** so refresh does not wipe open work.
 
 Export/import uses the same JSON (`SESSION_VERSION = 1`) via dock **Export layout** / **Import layout**.
 
+## Autosave and unload
+
+Every edit schedules a save (`WorkspaceSession.schedulePersist`): a 400 ms trailing
+debounce, capped at 2 s so continuous typing still saves. **Ctrl/Cmd+S** on a tab that
+is not a note saves the draft immediately and shows a toast (note tabs still save
+back to their note; **Ctrl+Shift+S** saves to a file / the VPS).
+
+An IndexedDB write is asynchronous and is lost if the page goes away first (a reload
+right after typing). So `beforeunload`, `pagehide` and a hidden `visibilitychange` call
+`flushSync()`, which also stashes the full session in localStorage key
+`rain_edit_workspace_pending` — a synchronous write that survives teardown. On boot
+`loadPersistedSession` restores whichever of the IndexedDB copy and the stash has the
+newer `savedAt`, and the first save after that drops the stash. If localStorage is full
+the stash is skipped (with a console warning) and the debounced save is all that's left.
+
 ## Local project mode
 
 | Action | API |

@@ -19,14 +19,19 @@ import {
   SESSION_VERSION,
 } from "./sessionSchema.js";
 import {
+  clearPendingSession,
   clearPersistedSession,
   loadPersistedSession,
   persistSession,
+  writePendingSession,
 } from "./idbStore.js";
 import { captureCursorState, restoreCursorState } from "../editor/cursorState.js";
 import { languageForFileName, normalizeLanguageId } from "../editor/languages/fileLanguages.js";
 
+/** Quiet time after the last edit before the autosave runs. */
 const PERSIST_DEBOUNCE_MS = 400;
+/** Upper bound on how stale the autosave gets under continuous typing. */
+const PERSIST_MAX_WAIT_MS = 2000;
 
 /** @typedef {import("../TabManager.js").TabFile} TabFile */
 /** @typedef {import("./sessionSchema.js").SessionCard} SessionCard */
@@ -57,6 +62,10 @@ export class WorkspaceSession {
     this.localStorage = localStorage;
     /** @type {ReturnType<typeof setTimeout> | null} */
     this._persistTimer = null;
+    /** When the currently armed autosave was first requested (ms). */
+    this._persistSince = 0;
+    /** `savedAt` of the newest unload stash we wrote this page lifetime. */
+    this._pendingSavedAt = "";
     /** @type {Map<number, { dispose(): void }>} */
     this._modelDisposables = new Map();
     this._restoring = false;
@@ -147,19 +156,74 @@ export class WorkspaceSession {
     });
   }
 
+  /**
+   * Autosave soon: a trailing debounce, capped so continuous typing still
+   * saves every PERSIST_MAX_WAIT_MS instead of waiting for a pause.
+   */
   schedulePersist() {
     if (this._restoring) return;
-    if (this._persistTimer) clearTimeout(this._persistTimer);
+    const now = Date.now();
+    if (this._persistTimer) {
+      clearTimeout(this._persistTimer);
+    } else {
+      this._persistSince = now;
+    }
+    const wait = Math.max(
+      0,
+      Math.min(PERSIST_DEBOUNCE_MS, this._persistSince + PERSIST_MAX_WAIT_MS - now),
+    );
     this._persistTimer = setTimeout(() => {
       this._persistTimer = null;
       void this.persistNow();
-    }, PERSIST_DEBOUNCE_MS);
+    }, wait);
   }
 
+  /** Save the workspace now (autosave timer, Ctrl+S). */
   async persistNow() {
     if (this._restoring) return null;
+    if (this._persistTimer) {
+      clearTimeout(this._persistTimer);
+      this._persistTimer = null;
+    }
+    return this._writeSession(this.buildSnapshot());
+  }
+
+  /**
+   * Last-chance save for when the page is hidden or unloading. The async
+   * IndexedDB write below is torn down with the page, so the same snapshot is
+   * first stashed in localStorage, which commits synchronously; the next boot
+   * restores the newer of the two (see loadPersistedSession).
+   * @returns {boolean} whether the synchronous stash was written
+   */
+  flushSync() {
+    if (this._restoring) return false;
+    if (this._persistTimer) {
+      clearTimeout(this._persistTimer);
+      this._persistTimer = null;
+    }
     const session = this.buildSnapshot();
+    const stashed = writePendingSession(session, this.localStorage);
+    if (stashed) this._pendingSavedAt = session.savedAt;
+    // If the page survives (tab merely hidden, or leaving was cancelled) this
+    // lands in IndexedDB and drops the stash.
+    this._writeSession(session).catch((err) => {
+      console.warn("[workspace] flush persist failed", err);
+    });
+    return stashed;
+  }
+
+  /** @param {ReturnType<typeof buildSession>} session */
+  async _writeSession(session) {
     const where = await persistSession(session, this.localStorage);
+    // IndexedDB now holds everything the stash does, unless a newer stash
+    // was written while this write was in flight.
+    if (
+      where === "indexedDB" &&
+      (!this._pendingSavedAt || session.savedAt >= this._pendingSavedAt)
+    ) {
+      clearPendingSession(this.localStorage);
+      this._pendingSavedAt = "";
+    }
     // Keep legacy key in sync for older code paths / debugging.
     try {
       this.localStorage?.setItem(
@@ -448,15 +512,29 @@ export class WorkspaceSession {
   installUnloadGuard() {
     if (typeof window === "undefined") return () => {};
     const onBeforeUnload = (/** @type {BeforeUnloadEvent} */ event) => {
-      void this.persistNow();
+      this.flushSync();
       if (this.hasDirtyFiles()) {
         event.preventDefault();
         event.returnValue = "";
         return "";
       }
     };
+    // `pagehide` / hidden cover tab close, mobile and bfcache, where
+    // `beforeunload` may never fire.
+    const onPageHide = () => {
+      this.flushSync();
+    };
+    const onVisibility = () => {
+      if (window.document.visibilityState === "hidden") this.flushSync();
+    };
     window.addEventListener("beforeunload", onBeforeUnload);
-    return () => window.removeEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onPageHide);
+    window.document.addEventListener("visibilitychange", onVisibility);
+    return () => {
+      window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onPageHide);
+      window.document.removeEventListener("visibilitychange", onVisibility);
+    };
   }
 
   /**

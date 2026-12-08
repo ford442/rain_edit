@@ -90,14 +90,41 @@ export function createFileActions({
     }
   }
 
-  /** Ctrl/Cmd+S: sonic boom, and save the tab back to its note if it is one. */
+  /**
+   * Ctrl/Cmd+S on a tab with no remote home: write the autosave draft now
+   * (instead of waiting for the debounce) and say where it went.
+   */
+  function saveDraft() {
+    if (!workspaceSession) return;
+    workspaceSession
+      .persistNow()
+      .then((saved) => {
+        if (saved) {
+          tabManager._showToast?.(
+            "✅ Draft saved in this browser (Ctrl+Shift+S saves to a file)",
+          );
+        }
+      })
+      .catch((err) => {
+        console.error("Save draft error:", err);
+        tabManager._showToast?.(`❌ Couldn't save draft: ${err.message}`, true);
+      });
+  }
+
+  /**
+   * Ctrl/Cmd+S: sonic boom, then save the tab back to its note if it is one,
+   * else flush the local autosave draft.
+   */
   function saveNote() {
     document.body.classList.add("sonic-boom-active");
     setTimeout(() => document.body.classList.remove("sonic-boom-active"), 400);
 
     const file = activeFile();
     if (!file || file.isImage) return;
-    if (!(file.cabinetType === "notes" || file.noteName)) return;
+    if (!(file.cabinetType === "notes" || file.noteName)) {
+      saveDraft();
+      return;
+    }
 
     const noteName = file.noteName || file.cabinetId || file.name;
     const content = file.model ? file.model.getValue() : "";
