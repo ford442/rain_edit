@@ -2,7 +2,7 @@
  * IndexedDB session blob store with localStorage fallback.
  */
 
-import { SESSION_STORAGE_KEY } from "./sessionSchema.js";
+import { SESSION_PENDING_KEY, SESSION_STORAGE_KEY } from "./sessionSchema.js";
 
 const DB_NAME = "rain-edit-workspace";
 const DB_VERSION = 1;
@@ -131,10 +131,71 @@ export async function persistSession(session, local = globalThis.localStorage) {
 }
 
 /**
+ * Synchronously stash the full session in localStorage. Call this from
+ * unload/hide handlers: an IndexedDB transaction started there is torn down
+ * with the page, a synchronous localStorage write is not.
+ * @param {object} session
+ * @param {Storage | null} [local]
+ * @returns {boolean} whether the snapshot was stored
+ */
+export function writePendingSession(session, local = globalThis.localStorage) {
+  if (!local) return false;
+  try {
+    local.setItem(SESSION_PENDING_KEY, JSON.stringify(session));
+    return true;
+  } catch (err) {
+    // Quota / private mode: the debounced IndexedDB save is all that's left.
+    console.warn("[workspace] could not stash session for unload", err);
+    return false;
+  }
+}
+
+/**
+ * @param {Storage | null} [local]
+ * @returns {object | null} the stashed session, if one is present and usable
+ */
+export function readPendingSession(local = globalThis.localStorage) {
+  try {
+    const raw = local?.getItem(SESSION_PENDING_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    return parsed && Array.isArray(parsed.tabs) ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+/** @param {Storage | null} [local] */
+export function clearPendingSession(local = globalThis.localStorage) {
+  try {
+    local?.removeItem(SESSION_PENDING_KEY);
+  } catch {
+    // ignore
+  }
+}
+
+/**
+ * The saved session: the IndexedDB copy (or the full localStorage fallback),
+ * unless a stashed unload snapshot is strictly newer.
  * @param {Storage | null} [local]
  * @returns {Promise<object | null>}
  */
 export async function loadPersistedSession(local = globalThis.localStorage) {
+  const stored = await loadStoredSession(local);
+  const pending = readPendingSession(local);
+  if (!pending) return stored;
+  if (!stored) return pending;
+  const storedAt = String(/** @type {any} */ (stored).savedAt || "");
+  const pendingAt = String(/** @type {any} */ (pending).savedAt || "");
+  // ISO-8601 timestamps order lexicographically.
+  return pendingAt > storedAt ? pending : stored;
+}
+
+/**
+ * @param {Storage | null} [local]
+ * @returns {Promise<object | null>}
+ */
+async function loadStoredSession(local) {
   try {
     const fromIdb = await idbGet(SESSION_STORAGE_KEY);
     if (fromIdb && typeof fromIdb === "object") return fromIdb;
@@ -165,4 +226,5 @@ export async function clearPersistedSession(local = globalThis.localStorage) {
   } catch {
     // ignore
   }
+  clearPendingSession(local);
 }

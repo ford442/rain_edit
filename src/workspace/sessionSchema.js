@@ -7,6 +7,12 @@ import { VIEW_MODES, bodyClassFor, toggleMethodFor } from "../tabManager/viewMod
 
 export const SESSION_VERSION = 1;
 export const SESSION_STORAGE_KEY = "rain_edit_workspace_session";
+/**
+ * Full session stashed synchronously in localStorage when the page is hidden or
+ * unloading (IndexedDB can't commit after teardown). The next boot restores
+ * whichever of this and the IndexedDB copy has the newer `savedAt`.
+ */
+export const SESSION_PENDING_KEY = "rain_edit_workspace_pending";
 export const LEGACY_TABS_KEY = "rain_edit_open_tabs";
 export const REMOTE_SESSION_NOTE = "__rain_workspace_session__.json";
 export const REMOTE_SYNC_OPT_IN_KEY = "rain-edit:remoteSessionSync";
