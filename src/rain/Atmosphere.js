@@ -14,8 +14,8 @@ const TICK_MS = 1000;
 
 /**
  * @typedef {object} AtmosphereDeps
- * @property {import("monaco-editor").editor.IStandaloneCodeEditor} editor
- * @property {typeof import("monaco-editor")} monaco
+ * @property {import("monaco-editor/editor.js").editor.IStandaloneCodeEditor} editor
+ * @property {typeof import("monaco-editor/editor.js")} monaco
  * @property {import("./WeatherSystem.js").WeatherSystem} weatherSystem
  * @property {HTMLElement | null} [echoLayerEl]
  * @property {HTMLElement | null} [referenceLayer]

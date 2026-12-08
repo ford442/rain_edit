@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Workspace session schema + view-mode helpers (pure, Node-testable).
  */
@@ -9,6 +10,78 @@ export const SESSION_STORAGE_KEY = "rain_edit_workspace_session";
 export const LEGACY_TABS_KEY = "rain_edit_open_tabs";
 export const REMOTE_SESSION_NOTE = "__rain_workspace_session__.json";
 export const REMOTE_SYNC_OPT_IN_KEY = "rain-edit:remoteSessionSync";
+
+/** @typedef {import("../editor/cursorState.js").CursorPosition} CursorPosition */
+/** @typedef {import("../editor/cursorState.js").SelectionRange} SelectionRange */
+
+/**
+ * One persisted tab.
+ * @typedef {object} SessionTab
+ * @property {number | string} id
+ * @property {string} name
+ * @property {string} language
+ * @property {number} depth
+ * @property {boolean} dirty
+ * @property {boolean} isImage
+ * @property {string | null} url
+ * @property {string | null} vpsPath
+ * @property {string | null} noteName
+ * @property {string | null} [cabinetType]
+ * @property {string | number | null} [cabinetId]
+ * @property {string | null} [localPath]
+ * @property {string | null} [opfsPath]
+ * @property {string | null} content
+ * @property {CursorPosition | null} [cursor]
+ * @property {SelectionRange | null} [selection]
+ */
+
+/**
+ * Reference-card layout override.
+ * @typedef {object} SessionCard
+ * @property {number} index
+ * @property {string} [left]
+ * @property {string} [top]
+ * @property {string} [transform]
+ * @property {string} [zIndex]
+ * @property {boolean} [frosted]
+ * @property {boolean} [collapsed]
+ * @property {string} [depth]
+ * @property {string} [initialRot]
+ */
+
+/**
+ * @typedef {object} WorkspaceSessionData
+ * @property {number} version
+ * @property {string} savedAt
+ * @property {number | string | null} activeId
+ * @property {string} viewMode
+ * @property {SessionTab[]} tabs
+ * @property {{ markdown: string, cards: SessionCard[] }} reference
+ * @property {unknown} project
+ * @property {boolean} remoteSync
+ */
+
+/**
+ * The TabFile fields serialization reads (a TabFile, or a plain object).
+ * @typedef {object} SerializableTab
+ * @property {number | string} id
+ * @property {string} name
+ * @property {string} [language]
+ * @property {number} [depth]
+ * @property {boolean} [dirty]
+ * @property {boolean} [isImage]
+ * @property {{ getValue(): string } | null} [model]
+ * @property {string} [content]
+ * @property {string | null} [url]
+ * @property {string | null} [vpsPath]
+ * @property {string | null} [noteName]
+ * @property {string | null} [cabinetType]
+ * @property {string | number | null} [cabinetId]
+ * @property {string | null} [localPath]
+ * @property {string | null} [opfsPath]
+ * @property {CursorPosition | null} [cursor]
+ * @property {SelectionRange | null} [selection]
+ */
 
 /**
  * Select value → TabManager toggle method name, derived from the one view-mode
@@ -26,7 +99,7 @@ export const VIEW_MODE_BODY_CLASS = Object.freeze(
 
 /**
  * Detect the active view mode from document.body classes.
- * @param {ParentNode | { classList: DOMTokenList }} [root]
+ * @param {{ classList: DOMTokenList } | null} [root]
  * @returns {string} select value or ""
  */
 export function detectViewMode(root = globalThis.document?.body) {
@@ -40,7 +113,7 @@ export function detectViewMode(root = globalThis.document?.body) {
 
 /**
  * Apply a stored view mode on TabManager.
- * @param {{ setViewMode?: Function, _deactivateAllViews?: Function, [k: string]: unknown }} tabManager
+ * @param {any} tabManager TabManager, or a legacy object with toggleXView methods
  * @param {string} viewMode
  */
 export function applyViewMode(tabManager, viewMode) {
@@ -63,8 +136,8 @@ export function applyViewMode(tabManager, viewMode) {
 }
 
 /**
- * @param {object} file
- * @returns {object}
+ * @param {SerializableTab} file
+ * @returns {SessionTab}
  */
 export function serializeTabFile(file) {
   const content =
@@ -96,6 +169,7 @@ export function serializeTabFile(file) {
   };
 }
 
+/** @param {unknown} depth */
 export function clampDepth(depth) {
   const n = Number(depth);
   if (!Number.isFinite(n)) return 1;
@@ -104,7 +178,8 @@ export function clampDepth(depth) {
 
 /**
  * Build a versioned workspace session object.
- * @param {object} partial
+ * @param {Partial<Omit<WorkspaceSessionData, "reference">> & { reference?: { markdown?: string, cards?: SessionCard[] } }} [partial]
+ * @returns {WorkspaceSessionData}
  */
 export function buildSession(partial = {}) {
   return {
@@ -136,7 +211,7 @@ export function normalizeSession(raw) {
     // Legacy rain_edit_open_tabs array
     if (Array.isArray(raw)) {
       return buildSession({
-        tabs: raw.map((tab, index) => ({
+        tabs: raw.map((/** @type {any} */ tab, index) => ({
           id: tab.fileId ?? tab.id ?? index + 1,
           name: tab.name || `untitled-${index + 1}`,
           language: tab.language || "plaintext",
@@ -154,11 +229,14 @@ export function normalizeSession(raw) {
   }
 
   const tabs = Array.isArray(obj.tabs) ? obj.tabs : [];
+  /** @type {any} */
+  const reference = obj.reference;
   return buildSession({
     savedAt: typeof obj.savedAt === "string" ? obj.savedAt : undefined,
-    activeId: obj.activeId ?? null,
+    activeId: /** @type {number | string | null} */ (obj.activeId ?? null),
     viewMode: typeof obj.viewMode === "string" ? obj.viewMode : "",
     tabs: tabs.map((tab, index) => {
+      /** @type {any} */
       const t = tab && typeof tab === "object" ? tab : {};
       return {
         id: t.id ?? t.fileId ?? index + 1,
@@ -180,22 +258,15 @@ export function normalizeSession(raw) {
       };
     }),
     reference: {
-      markdown:
-        typeof obj.reference === "object" && obj.reference
-          ? obj.reference.markdown || ""
-          : "",
-      cards:
-        typeof obj.reference === "object" &&
-        obj.reference &&
-        Array.isArray(obj.reference.cards)
-          ? obj.reference.cards
-          : [],
+      markdown: typeof reference === "object" && reference ? reference.markdown || "" : "",
+      cards: typeof reference === "object" && reference && Array.isArray(reference.cards) ? reference.cards : [],
     },
     project: obj.project || null,
     remoteSync: Boolean(obj.remoteSync),
   });
 }
 
+/** @param {{ tabs?: Array<{ dirty?: boolean }> } | null | undefined} session */
 export function sessionHasDirtyTabs(session) {
   return Boolean(session?.tabs?.some((t) => t.dirty));
 }

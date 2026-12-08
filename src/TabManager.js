@@ -17,6 +17,7 @@ import {
   toggleMethodFor,
 } from "./tabManager/viewModes.js";
 import { interactionState } from "./interactions/interactionState.js";
+import { captureCursorState, restoreCursorState } from "./editor/cursorState.js";
 
 export const storageAPI = new StorageAPI();
 export {
@@ -41,8 +42,8 @@ export {
  */
 export class TabManager {
   /**
-   * @param {import('monaco-editor').editor.IStandaloneCodeEditor} editor
-   * @param {typeof import('monaco-editor')} monacoApi
+   * @param {import('monaco-editor/editor.js').editor.IStandaloneCodeEditor} editor
+   * @param {typeof import('monaco-editor/editor.js')} monacoApi
    * @param {HTMLElement} editorEl  - the #editor DOM node
    * @param {HTMLElement} tabsEl    - the #tabs-container DOM node
    * @param {HTMLElement | null} [imageViewerEl]
@@ -116,6 +117,13 @@ export class TabManager {
   setActive(id) {
     const file = this.files.find((f) => f.id === id);
     if (!file) return;
+    // Keep the outgoing tab's cursor/selection so switching back restores it.
+    if (this.activeId !== id) {
+      const previous = this.files.find((f) => f.id === this.activeId);
+      if (previous && previous.model && this.editor.getModel() === previous.model) {
+        captureCursorState(this.editor, previous);
+      }
+    }
     this.activeId = id;
 
     const titleBar = document.getElementById("editor-title-bar");
@@ -143,7 +151,10 @@ export class TabManager {
     } else {
       if (this.imageViewerEl) this.imageViewerEl.style.display = "none";
       this.editorEl.style.display = "block";
-      this.editor.setModel(file.model);
+      if (this.editor.getModel() !== file.model) {
+        this.editor.setModel(file.model);
+        restoreCursorState(this.editor, file);
+      }
       this.editor.focus();
     }
 
@@ -207,6 +218,8 @@ export class TabManager {
   applyDepth(depthLevel, oldDepthLevel = null) {
     const zIndex = DEPTH_Z_INDEX[depthLevel] ?? DEPTH_Z_INDEX[1];
     this.editorEl.style.zIndex = zIndex;
+    // CSS hook: find widget / multi-cursor styling per depth (shader-preview.css).
+    this.editorEl.dataset.depth = String(DEPTH_Z_INDEX[depthLevel] == null ? 1 : depthLevel);
     if (this.imageViewerEl) this.imageViewerEl.style.zIndex = zIndex;
 
     if (oldDepthLevel === null || oldDepthLevel === depthLevel) return;
@@ -230,6 +243,18 @@ export class TabManager {
         },
       }),
     );
+  }
+
+  /**
+   * Set a document's depth directly (clamped to [0, 2]).
+   * @param {number} id
+   * @param {number} depth
+   */
+  setDepth(id, depth) {
+    const file = this.files.find((f) => f.id === id);
+    if (!file) return;
+    const target = Math.max(0, Math.min(2, Math.round(depth)));
+    if (target !== file.depth) this._changeDepth(id, target - file.depth, { wrap: false });
   }
 
   /**

@@ -5,7 +5,7 @@
  */
 
 /**
- * @param {import("monaco-editor").editor.IStandaloneCodeEditor} editor
+ * @param {import("monaco-editor/editor.js").editor.IStandaloneCodeEditor} editor
  * @param {import("../TabManager.js").TabManager} tabManager
  */
 export function initSemanticResonance(editor, tabManager) {
@@ -40,7 +40,7 @@ export function initSemanticResonance(editor, tabManager) {
   });
 }
 
-/** @param {import("monaco-editor").editor.IStandaloneCodeEditor} editor */
+/** @param {import("monaco-editor/editor.js").editor.IStandaloneCodeEditor} editor */
 export function initKineticTypingPulse(editor) {
   /** @type {ReturnType<typeof setTimeout> | undefined} */
   let pulseTimeout;

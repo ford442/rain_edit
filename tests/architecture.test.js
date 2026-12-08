@@ -67,7 +67,11 @@ test("requestAnimationFrame is only used by AppClock and worker threads", () => 
 
 
 test("canvas contexts are only created by the rendering factories", () => {
-  const factories = ["src/rendering/createGLContext.js", "src/rendering/create2DContext.js"];
+  const factories = [
+    "src/rendering/createGLContext.js",
+    "src/rendering/create2DContext.js",
+    "src/rendering/createGPUContext.js",
+  ];
   const offenders = srcFiles()
     .filter(({ rel }) => !factories.includes(rel))
     .filter(({ code }) => /\.getContext\s*\(/.test(code))
@@ -76,7 +80,7 @@ test("canvas contexts are only created by the rendering factories", () => {
   assert.deepEqual(
     offenders,
     [],
-    "use createGLContext() / create2DContext() so context attributes stay one policy",
+    "use createGLContext() / create2DContext() / createGPUCanvasContext() so context attributes stay one policy",
   );
 });
 
@@ -207,6 +211,22 @@ test("Monaco worker imports have one source of truth", () => {
     .map((path) => relative(repositoryRoot, path));
 
   assert.deepEqual(workerImportFiles, ["src/editor/setupMonaco.js"]);
+});
+
+
+test("Monaco is loaded only through setupMonaco's tree-shaken entry points", () => {
+  // `import ... from "monaco-editor"` (the bare entry) pulls every language,
+  // feature and the LSP client. Runtime imports go through setupMonaco.js;
+  // JSDoc `import("monaco-editor/editor.js")` types are fine anywhere.
+  const runtimeImport = /^\s*import\s[^;]*?from\s*["'](monaco-editor[^"']*)["']|^\s*import\s*["'](monaco-editor[^"']*)["']/gm;
+  const offenders = [];
+  for (const { rel, code } of srcFiles()) {
+    for (const m of code.matchAll(runtimeImport)) {
+      const spec = m[1] || m[2];
+      if (rel !== "src/editor/setupMonaco.js" || spec === "monaco-editor") offenders.push(`${rel}: ${spec}`);
+    }
+  }
+  assert.deepEqual(offenders, [], 'import { monaco } from "src/editor/setupMonaco.js" instead');
 });
 
 

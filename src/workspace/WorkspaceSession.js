@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * WorkspaceSession — persist/restore storm layouts across refresh.
  *
@@ -22,8 +23,13 @@ import {
   loadPersistedSession,
   persistSession,
 } from "./idbStore.js";
+import { captureCursorState, restoreCursorState } from "../editor/cursorState.js";
+import { languageForFileName, normalizeLanguageId } from "../editor/languages/fileLanguages.js";
 
 const PERSIST_DEBOUNCE_MS = 400;
+
+/** @typedef {import("../TabManager.js").TabFile} TabFile */
+/** @typedef {import("./sessionSchema.js").SessionCard} SessionCard */
 
 export class WorkspaceSession {
   /**
@@ -49,9 +55,12 @@ export class WorkspaceSession {
     this.viewModeSelect = viewModeSelect;
     this.storageAPI = storageAPI;
     this.localStorage = localStorage;
+    /** @type {ReturnType<typeof setTimeout> | null} */
     this._persistTimer = null;
+    /** @type {Map<number, { dispose(): void }>} */
     this._modelDisposables = new Map();
     this._restoring = false;
+    /** @type {unknown} */
     this._project = null;
     this.remoteSync =
       localStorage?.getItem(REMOTE_SYNC_OPT_IN_KEY) === "1";
@@ -59,6 +68,7 @@ export class WorkspaceSession {
     tabManager.workspaceSession = this;
   }
 
+  /** @param {boolean} enabled */
   setRemoteSync(enabled) {
     this.remoteSync = Boolean(enabled);
     try {
@@ -72,6 +82,7 @@ export class WorkspaceSession {
     this.schedulePersist();
   }
 
+  /** @param {unknown} project LocalProject pointer (opaque here). */
   setProject(project) {
     this._project = project;
     this.schedulePersist();
@@ -85,19 +96,7 @@ export class WorkspaceSession {
     const file = tm.files.find((f) => f.id === tm.activeId);
     if (!file || file.isImage || !tm.editor) return;
     try {
-      const sel = tm.editor.getSelection?.();
-      const pos = tm.editor.getPosition?.();
-      if (pos) {
-        file.cursor = { lineNumber: pos.lineNumber, column: pos.column };
-      }
-      if (sel) {
-        file.selection = {
-          startLineNumber: sel.startLineNumber,
-          startColumn: sel.startColumn,
-          endLineNumber: sel.endLineNumber,
-          endColumn: sel.endColumn,
-        };
-      }
+      captureCursorState(tm.editor, file);
     } catch {
       // ignore
     }
@@ -109,8 +108,9 @@ export class WorkspaceSession {
   captureReference() {
     const markdown =
       this.referenceInput?.value ??
-      this.referenceManager?.lastMarkdown ??
+      /** @type {{ lastMarkdown?: string } | null} */ (this.referenceManager)?.lastMarkdown ??
       "";
+    /** @type {SessionCard[]} */
     const cards = [];
     const cardEls = this.referenceManager?.getCards?.() || [];
     cardEls.forEach((el, index) => {
@@ -213,6 +213,7 @@ export class WorkspaceSession {
     this.schedulePersist();
   }
 
+  /** @param {number} id */
   markDirty(id) {
     const file = this.tabManager.files.find((f) => f.id === id);
     if (!file || file.isImage) return;
@@ -223,13 +224,13 @@ export class WorkspaceSession {
 
   /**
    * Track Monaco model edits for dirty flags. Call after addFile / restore.
-   * @param {object} file
+   * @param {TabFile} file
    */
   watchFile(file) {
     if (!file || file.isImage || !file.model) return;
     if (this._modelDisposables.has(file.id)) {
       try {
-        this._modelDisposables.get(file.id).dispose?.();
+        this._modelDisposables.get(file.id)?.dispose?.();
       } catch {
         // ignore
       }
@@ -240,8 +241,9 @@ export class WorkspaceSession {
     }
     if (file.dirty === undefined) file.dirty = false;
 
-    const disposable = file.model.onDidChangeContent?.(() => {
-      const value = file.model.getValue();
+    const model = file.model;
+    const disposable = model.onDidChangeContent?.(() => {
+      const value = model.getValue();
       const dirty = value !== file.savedContent;
       if (file.dirty !== dirty) {
         file.dirty = dirty;
@@ -252,6 +254,7 @@ export class WorkspaceSession {
     if (disposable) this._modelDisposables.set(file.id, disposable);
   }
 
+  /** @param {number} id */
   unwatchFile(id) {
     const d = this._modelDisposables.get(id);
     if (d) {
@@ -317,7 +320,7 @@ export class WorkspaceSession {
         if (!tab.isImage && this.storageAPI) {
           try {
             if (tab.vpsPath) {
-              content = await this.storageAPI.getVPSFile(tab.vpsPath);
+              content = (await this.storageAPI.getVPSFile(tab.vpsPath)) ?? content;
             } else if (tab.noteName) {
               const note = await this.storageAPI.loadNote(tab.noteName);
               content = note?.content ?? content;
@@ -330,14 +333,21 @@ export class WorkspaceSession {
           }
         }
 
-        const language = tab.isImage ? "image" : tab.language || "plaintext";
+        // Sessions saved before GLSL/WGSL were registered stored shaders as
+        // plaintext: re-derive from the file name in that case.
+        const stored = normalizeLanguageId(tab.language);
+        const language = tab.isImage
+          ? "image"
+          : stored === "plaintext"
+            ? languageForFileName(tab.name)
+            : stored;
         const openContent = tab.isImage ? tab.url || "" : content;
         const id = this.tabManager.addFile(tab.name, openContent, language);
         createdIds.push(id);
         const file = this.tabManager.files.find((f) => f.id === id);
         if (!file) continue;
 
-        file.depth = tab.depth;
+        file.depth = /** @type {0 | 1 | 2} */ (tab.depth); // clampDepth()ed by normalizeSession
         file.vpsPath = tab.vpsPath || undefined;
         file.noteName = tab.noteName || undefined;
         file.cabinetType = tab.cabinetType || undefined;
@@ -381,28 +391,23 @@ export class WorkspaceSession {
     }
   }
 
+  /** @param {number} fileId */
   _restoreEditorState(fileId) {
     const file = this.tabManager.files.find((f) => f.id === fileId);
     if (!file || file.isImage || !this.tabManager.editor) return;
     try {
-      if (file.selection) {
-        this.tabManager.editor.setSelection(file.selection);
-      } else if (file.cursor) {
-        this.tabManager.editor.setPosition(file.cursor);
-      }
-      this.tabManager.editor.revealPositionInCenter?.(
-        file.cursor || file.selection,
-      );
+      restoreCursorState(this.tabManager.editor, file);
     } catch {
       // ignore
     }
   }
 
+  /** @param {SessionCard[]} cards */
   _applyCardLayouts(cards) {
     if (!cards.length || !this.referenceManager) return;
     const els = this.referenceManager.getCards?.() || [];
     cards.forEach((card) => {
-      const el = els[card.index];
+      const el = /** @type {HTMLElement | undefined} */ (els[card.index]);
       if (!el) return;
       if (card.left) el.style.left = card.left;
       if (card.top) el.style.top = card.top;
@@ -432,7 +437,7 @@ export class WorkspaceSession {
   }
 
   async clear() {
-    await clearPersistedSession(this.localStorage);
+    await clearPersistedSession(this.localStorage ?? undefined);
     try {
       this.localStorage?.removeItem(LEGACY_TABS_KEY);
     } catch {
@@ -442,7 +447,7 @@ export class WorkspaceSession {
 
   installUnloadGuard() {
     if (typeof window === "undefined") return () => {};
-    const onBeforeUnload = (event) => {
+    const onBeforeUnload = (/** @type {BeforeUnloadEvent} */ event) => {
       void this.persistNow();
       if (this.hasDirtyFiles()) {
         event.preventDefault();
@@ -461,16 +466,16 @@ export class WorkspaceSession {
   bindDockControls(doc = document) {
     const exportBtn = doc.getElementById("btn-workspace-export");
     const importBtn = doc.getElementById("btn-workspace-import");
-    const importInput = doc.getElementById("workspace-import-input");
-    const syncToggle = doc.getElementById("workspace-remote-sync");
+    const importInput = /** @type {HTMLInputElement | null} */ (doc.getElementById("workspace-import-input"));
+    const syncToggle = /** @type {HTMLInputElement | null} */ (doc.getElementById("workspace-remote-sync"));
     const clearBtn = doc.getElementById("btn-workspace-clear");
 
     if (syncToggle) {
       syncToggle.checked = this.remoteSync;
-      syncToggle.addEventListener("change", (e) => {
-        this.setRemoteSync(e.target.checked);
+      syncToggle.addEventListener("change", () => {
+        this.setRemoteSync(syncToggle.checked);
         this.tabManager._showToast?.(
-          e.target.checked
+          syncToggle.checked
             ? "Remote session sync enabled"
             : "Remote session sync disabled",
         );
@@ -488,8 +493,8 @@ export class WorkspaceSession {
     });
 
     importBtn?.addEventListener("click", () => importInput?.click());
-    importInput?.addEventListener("change", async (e) => {
-      const file = e.target.files?.[0];
+    importInput?.addEventListener("change", async () => {
+      const file = importInput.files?.[0];
       if (!file) return;
       try {
         const text = await file.text();
@@ -498,11 +503,11 @@ export class WorkspaceSession {
       } catch (err) {
         console.error(err);
         this.tabManager._showToast?.(
-          `Import failed: ${err.message || err}`,
+          `Import failed: ${/** @type {Error} */ (err)?.message || err}`,
           true,
         );
       }
-      e.target.value = "";
+      importInput.value = "";
     });
 
     clearBtn?.addEventListener("click", async () => {
@@ -534,6 +539,7 @@ export function getWorkspaceSession() {
   return singleton;
 }
 
+/** @param {WorkspaceSession} session */
 export function setWorkspaceSession(session) {
   singleton = session;
   return session;

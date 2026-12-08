@@ -35,7 +35,7 @@ function on(target, type, handler) {
  * }} deps
  */
 export function bindDockControls(deps) {
-  const { refs, tabManager, referenceManager, connectionManager, weatherSystem, weatherAudio, ctx, focusDepth } = deps;
+  const { refs, tabManager, referenceManager, weatherSystem, weatherAudio, ctx, focusDepth } = deps;
   const body = document.body;
   /** @param {string} cls */
   const bodyClassToggle = (cls) => (/** @type {Event} */ e) =>
@@ -112,61 +112,7 @@ export function bindDockControls(deps) {
   on(refs.btnBlackHole, "click", () => tabManager.toggleBlackHoleView());
   on(refs.btnExplode, "click", () => toggleExplodeView());
 
-  // Global search pulls matching echo documents forward and threads them.
-  on(refs.globalSearch, "input", (e) => {
-    const searchTerm = e.target.value.toLowerCase();
-    /** @param {HTMLElement} el */
-    const restoreTz = (el) => {
-      if (el.style.getPropertyValue("--tz-override")) {
-        el.style.removeProperty("--tz-override");
-        el.style.setProperty("--tz", el.dataset.originalTz || "0px");
-      }
-    };
-    if (!searchTerm) {
-      document.querySelectorAll(".echo-document.search-hit").forEach((node) => {
-        node.classList.remove("search-hit");
-        restoreTz(/** @type {HTMLElement} */ (node));
-      });
-      return;
-    }
-
-    /** @type {Array<{ left: number, top: number, width: number, height: number, depthIndex: number, isHovered: boolean }>} */
-    const matchedEchoes = [];
-    tabManager.files.forEach((file) => {
-      if (file.id === tabManager.activeId) return;
-      const content = file.isImage
-        ? file.name.toLowerCase()
-        : file.model
-          ? file.model.getValue().toLowerCase()
-          : "";
-      const echoEl = /** @type {HTMLElement | null} */ (
-        document.querySelector(`.echo-document[data-id="${file.id}"]`)
-      );
-      if (!echoEl) return;
-      if (content.includes(searchTerm)) {
-        echoEl.classList.add("search-hit");
-        if (!echoEl.dataset.originalTz) {
-          echoEl.dataset.originalTz = echoEl.style.getPropertyValue("--tz") || "0px";
-        }
-        echoEl.style.setProperty("--tz-override", "1");
-        echoEl.style.setProperty("--tz", "80px");
-        const rect = echoEl.getBoundingClientRect();
-        matchedEchoes.push({
-          left: rect.left,
-          top: rect.top,
-          width: rect.width,
-          height: rect.height,
-          depthIndex: parseInt(echoEl.dataset.index || "0", 10),
-          isHovered: false,
-        });
-      } else {
-        echoEl.classList.remove("search-hit");
-        restoreTz(echoEl);
-      }
-    });
-    // Setting echo focus triggers the semantic 3D threading.
-    connectionManager?.setEchoFocus?.(matchedEchoes);
-  });
+  // #global-search is owned by src/editor/GlobalSearch.js (createApp).
 
   if (refs.referenceInput) {
     refs.referenceInput.value = deps.initialMarkdown;

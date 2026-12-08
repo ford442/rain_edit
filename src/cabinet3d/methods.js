@@ -27,6 +27,7 @@ import {
   _isImageFile,
   _formatSize,
 } from "../Cabinet3D.js";
+import { sniffShaderLanguage } from "../editor/languages/fileLanguages.js";
 
 export const Cabinet3DMethodsMixin = {
 
@@ -594,10 +595,13 @@ export const Cabinet3DMethodsMixin = {
       // Syntax highlight via Monaco if available
       if (this._monacoApi && snippet !== "(preview unavailable)") {
         const rawLang = this._detectLanguage(catName, fileData);
-        // Map langs Monaco doesn't know to plaintext
-        const lang = ["wgsl", "image", "brainfuck"].includes(rawLang)
+        // Map langs Monaco doesn't know to plaintext (GLSL/WGSL are registered
+        // in editor/setupMonaco.js; a shader snippet is sniffed for which).
+        const lang = ["image", "brainfuck"].includes(rawLang)
           ? "plaintext"
-          : rawLang;
+          : catName === "shaders"
+            ? sniffShaderLanguage(snippet) || rawLang
+            : rawLang;
         try {
           const html = await this._monacoApi.editor.colorize(snippet, lang, {
             tabSize: 2,

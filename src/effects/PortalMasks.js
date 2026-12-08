@@ -10,7 +10,7 @@
 export class PortalMasks {
   /**
    * @param {{
-   *   editor: import("monaco-editor").editor.IStandaloneCodeEditor,
+   *   editor: import("monaco-editor/editor.js").editor.IStandaloneCodeEditor,
    *   editorEl: HTMLElement,
    *   portalLayer: HTMLElement | null,
    *   clock: import("../runtime/AppClock.js").AppClock,

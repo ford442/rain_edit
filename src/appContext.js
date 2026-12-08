@@ -1,3 +1,4 @@
+// @ts-check
 /**
  * Application context: shared runtime references to the managers, layers,
  * and DOM roots that `src/boot/createApp.js` constructs.
@@ -22,7 +23,7 @@ export let connectionManager = null;
 export let fogManager = null;
 /** @type {import('./HoloManager.js').HoloManager | null} */
 export let holoManager = null;
-/** @type {import('monaco-editor').editor.IStandaloneCodeEditor | null} */
+/** @type {import('monaco-editor/editor.js').editor.IStandaloneCodeEditor | null} */
 export let editor = null;
 /** @type {HTMLElement | null} */
 export let editorEl = null;
@@ -60,6 +61,10 @@ export let fgLayer = null;
 export let rainScene = null;
 /** @type {import('./runtime/AppClock.js').AppClock | null} */
 export let clock = null;
+/** @type {import('./editor/ShaderPreview.js').ShaderPreview | null} */
+export let shaderPreview = null;
+/** @type {import('./editor/GlobalSearch.js').GlobalSearch | null} */
+export let globalSearch = null;
 
 const KEYS = /** @type {const} */ ([
   "tabManager",
@@ -86,6 +91,8 @@ const KEYS = /** @type {const} */ ([
   "fgLayer",
   "rainScene",
   "clock",
+  "shaderPreview",
+  "globalSearch",
 ]);
 
 /**
@@ -125,6 +132,8 @@ export function setAppContext(partial) {
       case "fgLayer": fgLayer = value; break;
       case "rainScene": rainScene = value; break;
       case "clock": clock = value; break;
+      case "shaderPreview": shaderPreview = value; break;
+      case "globalSearch": globalSearch = value; break;
     }
   }
 }

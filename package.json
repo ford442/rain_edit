@@ -19,7 +19,7 @@
     "node": ">=22.0.0"
   },
   "dependencies": {
-    "monaco-editor": "^0.43.0",
+    "monaco-editor": "^0.56.0",
     "three": "^0.183.2"
   },
   "devDependencies": {

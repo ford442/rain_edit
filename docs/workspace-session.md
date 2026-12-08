@@ -8,7 +8,7 @@ Rain-edit persists a **storm layout** so refresh does not wipe open work.
 | --- | --- |
 | Open tabs | name, language, depth `0\|1\|2`, content buffer |
 | Dirty flags | `*` in the tab bar; unload confirm when any dirty |
-| Cursor / selection | Monaco position restored for the active tab |
+| Cursor / selection | Monaco position restored for the active tab; also captured/restored on every tab switch (`src/editor/cursorState.js`) |
 | Active tab + view mode | `#view-mode-select` value |
 | Reference cards | Markdown source + per-card layout overrides |
 | Local project pointer | FSA / OPFS / drag-drop metadata |

@@ -8,6 +8,8 @@
  *   browser.openSaveMode();   // open in "save here" mode
  */
 
+import { languageForFileName } from "./editor/languages/fileLanguages.js";
+
 // Map common MIME types / file extensions to display icons
 function fileIcon(name, type) {
   if (type === "directory") return "📁";
@@ -44,40 +46,9 @@ function fileIcon(name, type) {
   return icons[ext] || "📄";
 }
 
-// Guess a Monaco language from a file name
+// Guess a Monaco language from a file name (shared map: editor/languages/fileLanguages.js)
 function guessLanguage(name) {
-  const ext = name.split(".").pop().toLowerCase();
-  const map = {
-    js: "javascript",
-    jsx: "javascript",
-    ts: "typescript",
-    tsx: "typescript",
-    json: "json",
-    html: "html",
-    css: "css",
-    scss: "css",
-    md: "markdown",
-    markdown: "markdown",
-    py: "python",
-    sh: "shell",
-    bash: "shell",
-    glsl: "glsl",
-    wgsl: "wgsl",
-    frag: "glsl",
-    vert: "glsl",
-    xml: "xml",
-    yaml: "yaml",
-    yml: "yaml",
-    c: "c",
-    cpp: "cpp",
-    h: "cpp",
-    rs: "rust",
-    go: "go",
-    java: "java",
-    sql: "sql",
-    txt: "plaintext",
-  };
-  return map[ext] || "plaintext";
+  return languageForFileName(name);
 }
 
 // Inline CSS for the panel (injected once)
