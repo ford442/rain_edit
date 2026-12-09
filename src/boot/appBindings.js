@@ -229,7 +229,7 @@ export function registerAppBindings(im, deps) {
   im.register({
     id: "save-note",
     category: "editor",
-    description: "Save note (Ctrl+S)",
+    description: "Save document (Ctrl+S)",
     combo: { ctrlOrMeta: true, code: "KeyS" },
     type: "action",
     allowInEditor: true,

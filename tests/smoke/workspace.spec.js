@@ -83,3 +83,35 @@ test("Ctrl+S saves the draft immediately and says so", async ({ page }) => {
   }, SESSION_KEY);
   expect(stored).toContain(MARKER);
 });
+
+test("Ctrl+S saves the active document to OPFS and clears its dirty marker", async ({ page }) => {
+  await bootAndType(page);
+  await page.evaluate(async () => {
+    const { localProject } = await import("/src/appContext.js");
+    await localProject.openOpfsSandbox();
+  });
+  await expect(page.locator(".tab-item.dirty")).toHaveCount(1);
+
+  await page.keyboard.press("Control+S");
+  await expect(page.locator("#note-save-toast")).toContainText("Saved");
+  await expect(page.locator(".tab-item.dirty")).toHaveCount(0);
+  const saved = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle("rain-edit-project");
+    const handle = await project.getFileHandle("main.js");
+    return (await handle.getFile()).text();
+  });
+  expect(saved).toContain(MARKER);
+
+  await page.keyboard.type("\n// second edit");
+  await expect(page.locator(".tab-item.dirty")).toHaveCount(1);
+  await page.keyboard.press("Meta+S");
+  await expect(page.locator(".tab-item.dirty")).toHaveCount(0);
+  const updated = await page.evaluate(async () => {
+    const root = await navigator.storage.getDirectory();
+    const project = await root.getDirectoryHandle("rain-edit-project");
+    const handle = await project.getFileHandle("main.js");
+    return (await handle.getFile()).text();
+  });
+  expect(updated).toContain("// second edit");
+});

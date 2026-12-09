@@ -265,14 +265,14 @@ export class WorkspaceSession {
   /**
    * Mark a file clean after a successful durable save (VPS / note / local).
    * @param {number} id
+   * @param {string} [savedContent]
    */
-  markClean(id) {
+  markClean(id, savedContent) {
     const file = this.tabManager.files.find((f) => f.id === id);
     if (!file) return;
-    file.dirty = false;
-    if (file.model && typeof file.model.getValue === "function") {
-      file.savedContent = file.model.getValue();
-    }
+    const currentContent = file.model?.getValue?.();
+    file.savedContent = savedContent ?? currentContent;
+    file.dirty = currentContent !== file.savedContent;
     this.tabManager._renderTabs?.();
     this.schedulePersist();
   }
