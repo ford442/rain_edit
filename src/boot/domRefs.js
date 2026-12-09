@@ -51,6 +51,7 @@ export function queryDomRefs(doc = document) {
     cabinetBtn: el("btn-cabinet"),
     vpsOpenBtn: el("btn-vps-open"),
     vpsSaveBtn: el("btn-vps-save"),
+    btnNewTab: el("btn-new-tab"),
     btnDepthForward: el("btn-depth-forward"),
     btnDepthBack: el("btn-depth-back"),
     btnSonar: el("btn-sonar-ping"),

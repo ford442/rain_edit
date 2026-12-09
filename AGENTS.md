@@ -363,6 +363,12 @@ const id = tabManager.addFile("name.js", "// code", "javascript");
 tabManager.setActive(id);
 ```
 
+User-facing document management lives on `TabManager`: `newFile()` (the tab
+strip's `+`, Ctrl/Cmd+Alt+N; empty, depth 2), `closeFile(id)` (× button,
+Ctrl/Cmd+Alt+W; confirms when dirty — `removeFile` does not), and
+`renameFile(id, name)` / `startRename(id)` (double-click a tab, Ctrl/Cmd+Alt+R;
+the new extension updates the Monaco language).
+
 ### Fetching remote content
 
 ```js

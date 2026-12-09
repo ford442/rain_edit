@@ -18,6 +18,7 @@ import {
 } from "./tabManager/viewModes.js";
 import { interactionState } from "./interactions/interactionState.js";
 import { captureCursorState, restoreCursorState } from "./editor/cursorState.js";
+import { languageForFileName } from "./editor/languages/fileLanguages.js";
 
 export const storageAPI = new StorageAPI();
 export {
@@ -67,6 +68,8 @@ export class TabManager {
     this.files = [];
     this.activeId = null;
     this._nextId = 1;
+    /** Id of the tab whose name is being edited inline (null = none). */
+    this._renamingId = null;
     /** Active view-mode value ("" = default). See tabManager/viewModes.js. */
     this.viewMode = "";
     this.echoLayer = this.echoLayerEl
@@ -184,6 +187,8 @@ export class TabManager {
         this.setActive(this.files[newActiveIndex].id);
       } else {
         this.activeId = null;
+        const titleBar = document.getElementById("editor-title-bar");
+        if (titleBar) titleBar.textContent = "";
         this.editorEl.style.display = "none";
         if (this.imageViewerEl) this.imageViewerEl.style.display = "none";
       }
@@ -192,6 +197,90 @@ export class TabManager {
     this._renderTabs();
     this._renderEchoes();
     this._saveTabsToStorage();
+  }
+
+  /**
+   * Create an empty "untitled" document, bring it to the front and activate it.
+   * @param {string} [name] - defaults to the first free untitled.js / untitled-N.js
+   * @returns {number} the new file's id
+   */
+  newFile(name) {
+    const taken = new Set(this.files.map((f) => f.name));
+    let fileName = (name || "").trim();
+    if (!fileName) {
+      fileName = "untitled.js";
+      for (let n = 2; taken.has(fileName); n++) fileName = `untitled-${n}.js`;
+    }
+    const id = this.addFile(fileName, "", languageForFileName(fileName, "javascript"));
+    const file = this.files.find((f) => f.id === id);
+    if (file) file.depth = 2;
+    this.setActive(id);
+    this._saveTabsToStorage();
+    return id;
+  }
+
+  /**
+   * User-facing close: asks before discarding unsaved edits, then removes.
+   * @param {number} [id] - defaults to the active file
+   * @returns {boolean} whether the file was closed
+   */
+  closeFile(id = this.activeId ?? undefined) {
+    const file = this.files.find((f) => f.id === id);
+    if (!file) return false;
+    if (
+      file.dirty &&
+      typeof window.confirm === "function" &&
+      !window.confirm(`Close "${file.name}" without saving? Unsaved changes will be lost.`)
+    ) {
+      return false;
+    }
+    this.removeFile(file.id);
+    return true;
+  }
+
+  /**
+   * Rename a document. Names are trimmed; empty names and path separators are
+   * rejected. The language follows the new extension when it is recognised.
+   * @param {number} id
+   * @param {string} name
+   * @returns {boolean} whether the name changed
+   */
+  renameFile(id, name) {
+    const file = this.files.find((f) => f.id === id);
+    const next = String(name ?? "").trim();
+    if (!file || !next || next === file.name || /[\\/]/.test(next)) return false;
+    file.name = next;
+    if (!file.isImage && file.model) {
+      const language = languageForFileName(next, "");
+      if (language && language !== file.language) {
+        file.language = language;
+        this.monaco.editor.setModelLanguage(file.model, language);
+      }
+    }
+    if (id === this.activeId) {
+      const titleBar = document.getElementById("editor-title-bar");
+      if (titleBar) titleBar.textContent = next;
+    }
+    this._renderTabs();
+    this._renderEchoes();
+    this._saveTabsToStorage();
+    return true;
+  }
+
+  /**
+   * Start inline renaming of a tab (Enter commits, Escape/blur-empty cancels).
+   * @param {number} [id] - defaults to the active file
+   */
+  startRename(id = this.activeId ?? undefined) {
+    if (!this.files.some((f) => f.id === id)) return;
+    this._renamingId = id ?? null;
+    this._renderTabs();
+    const input = this.tabsEl?.querySelector(".tab-rename-input");
+    if (input instanceof HTMLInputElement) {
+      input.focus();
+      const dot = input.value.lastIndexOf(".");
+      input.setSelectionRange(0, dot > 0 ? dot : input.value.length);
+    }
   }
 
   /**
@@ -381,17 +470,24 @@ export class TabManager {
       (file.id === this.activeId ? " active" : "") +
       (file.dirty ? " dirty" : "");
     tab.title = `${file.name}${file.dirty ? " (unsaved)" : ""} — ${DEPTH_TITLES[file.depth]}
-Drag to change depth`;
-    tab.draggable = true;
+Drag to change depth · double-click to rename`;
+    tab.draggable = this._renamingId !== file.id;
+    tab.dataset.fileId = String(file.id);
 
     const badge = document.createElement("span");
     badge.className = `tab-depth-badge depth-${file.depth}`;
     badge.title = DEPTH_TITLES[file.depth];
     badge.textContent = DEPTH_ICONS[file.depth];
 
-    const nameEl = document.createElement("span");
-    nameEl.className = "tab-name";
-    nameEl.textContent = file.dirty ? `${file.name} *` : file.name;
+    /** @type {HTMLElement} */
+    let nameEl;
+    if (this._renamingId === file.id) {
+      nameEl = this._buildRenameInput(file);
+    } else {
+      nameEl = document.createElement("span");
+      nameEl.className = "tab-name";
+      nameEl.textContent = file.dirty ? `${file.name} *` : file.name;
+    }
 
     const layerControls = document.createElement("span");
     layerControls.className = "tab-layer-controls";
@@ -417,14 +513,23 @@ Drag to change depth`;
     closeBtn.className = "tab-close-btn";
     closeBtn.type = "button";
     closeBtn.textContent = "×";
-    closeBtn.title = "Close tab";
+    closeBtn.title = "Close tab (Ctrl/Cmd+Alt+W)";
+    closeBtn.setAttribute("aria-label", `Close ${file.name}`);
     closeBtn.addEventListener("click", (e) => {
       e.stopPropagation(); // don't activate the tab being closed
-      this.removeFile(file.id);
+      this.closeFile(file.id);
     });
 
     tab.append(badge, nameEl, layerControls, closeBtn);
-    tab.addEventListener("click", () => this.setActive(file.id));
+    tab.addEventListener("click", () => {
+      if (this._renamingId === file.id) return;
+      this.setActive(file.id);
+    });
+    tab.addEventListener("dblclick", (e) => {
+      if (e.target instanceof Element && e.target.closest("button")) return;
+      this.setActive(file.id);
+      this.startRename(file.id);
+    });
     tab.addEventListener("dragstart", (e) => {
       e.dataTransfer.setData("text/plain", file.id.toString());
       tab.classList.add("dragging");
@@ -463,6 +568,39 @@ Drag to change depth`;
       });
     }
     return tab;
+  }
+
+  /** @param {any} file */
+  _buildRenameInput(file) {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "tab-rename-input";
+    input.value = file.name;
+    input.spellcheck = false;
+    input.setAttribute("aria-label", "Rename document");
+    let done = false;
+    const finish = (/** @type {boolean} */ commit) => {
+      if (done) return;
+      done = true;
+      this._renamingId = null;
+      if (!(commit && this.renameFile(file.id, input.value))) this._renderTabs();
+      if (this.activeId === file.id && !file.isImage) this.editor.focus();
+    };
+    input.addEventListener("click", (e) => e.stopPropagation());
+    input.addEventListener("dblclick", (e) => e.stopPropagation());
+    input.addEventListener("keydown", (e) => {
+      e.stopPropagation(); // keep editor/app shortcuts out of the name field
+      if (e.key === "Enter") {
+        e.preventDefault();
+        finish(true);
+      } else if (e.key === "Escape") {
+        e.preventDefault();
+        finish(false);
+      }
+    });
+    input.addEventListener("keyup", (e) => e.stopPropagation());
+    input.addEventListener("blur", () => finish(true));
+    return input;
   }
 
   /** Drop a dragged tab anywhere: top third → front, bottom third → deep. */

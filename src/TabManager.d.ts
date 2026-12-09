@@ -70,8 +70,16 @@ export class TabManager {
   cycleDepth(delta: number, id?: number): void;
   /** Move the active tab to the next/previous open file. */
   cycleActiveTab(direction: number): void;
-  /** Remove a document/tab by id. */
+  /** Remove a document/tab by id (no confirmation). */
   removeFile(id: number): void;
+  /** Create an empty untitled document at the front and activate it; returns its id. */
+  newFile(name?: string): number;
+  /** Close with an unsaved-changes confirmation; false if cancelled or unknown. */
+  closeFile(id?: number): boolean;
+  /** Rename a document (trimmed; empty/path-separator names rejected); true if changed. */
+  renameFile(id: number, name: string): boolean;
+  /** Start inline renaming of a tab (defaults to the active one). */
+  startRename(id?: number): void;
   /** Fetch a StorageAPI note and open it as a tab; resolves to its id. */
   openNoteAsTab(noteName: string): Promise<number>;
   /** Serialize open files for workspace session persistence. */

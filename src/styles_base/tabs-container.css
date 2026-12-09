@@ -334,3 +334,59 @@
   border-color: rgba(255, 255, 255, 0.5);
   transform: scale(1.05);
 }
+
+/* New-document button, close button and inline rename field */
+.tab-new-btn,
+.tab-close-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  border: 1px solid rgba(255, 255, 255, 0.25);
+  background: rgba(0, 0, 0, 0.35);
+  color: #e6f6ff;
+  font-family: var(--font-mono);
+  font-weight: 800;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background 0.15s,
+    border-color 0.15s,
+    transform 0.15s;
+}
+.tab-new-btn {
+  flex: none;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--ui-radius-sm);
+  font-size: 20px;
+}
+.tab-close-btn {
+  width: 20px;
+  height: 20px;
+  border-radius: 16px;
+  font-size: 14px;
+}
+.tab-new-btn:hover,
+.tab-close-btn:hover {
+  background: rgba(0, 229, 255, 0.25);
+  border-color: rgba(0, 229, 255, 0.7);
+  color: #fff;
+  transform: translateY(-1px);
+}
+.tab-close-btn:hover {
+  background: rgba(255, 80, 100, 0.35);
+  border-color: rgba(255, 80, 100, 0.8);
+}
+.tab-rename-input {
+  min-width: 8ch;
+  width: 16ch;
+  padding: 2px 6px;
+  border: 1px solid rgba(0, 229, 255, 0.7);
+  border-radius: 4px;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font: inherit;
+  letter-spacing: inherit;
+  text-transform: none;
+  outline: none;
+}
