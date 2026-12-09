@@ -66,6 +66,35 @@ export function registerAppBindings(im, deps) {
     onDown: () => tabManager.cycleDepth(-1),
   });
 
+  // Document management (Ctrl+T/W/N belong to the browser, so use Ctrl+Alt).
+  im.register({
+    id: "tab-new",
+    category: "navigation",
+    description: "New document (Ctrl+Alt+N)",
+    combo: { ctrlOrMeta: true, alt: true, code: "KeyN" },
+    type: "action",
+    allowInEditor: true,
+    onDown: () => tabManager.newFile(),
+  });
+  im.register({
+    id: "tab-close",
+    category: "navigation",
+    description: "Close document (Ctrl+Alt+W)",
+    combo: { ctrlOrMeta: true, alt: true, code: "KeyW" },
+    type: "action",
+    allowInEditor: true,
+    onDown: () => tabManager.closeFile(),
+  });
+  im.register({
+    id: "tab-rename",
+    category: "navigation",
+    description: "Rename document (Ctrl+Alt+R)",
+    combo: { ctrlOrMeta: true, alt: true, code: "KeyR" },
+    type: "action",
+    allowInEditor: true,
+    onDown: () => tabManager.startRename(),
+  });
+
   // Ctrl/Cmd+Shift+wheel cycles the active tab.
   win.addEventListener(
     "wheel",

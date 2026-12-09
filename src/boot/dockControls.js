@@ -47,6 +47,7 @@ export function bindDockControls(deps) {
     refs.frontCanvas.style.zIndex = e.target.checked ? "10" : "0";
   });
 
+  on(refs.btnNewTab, "click", () => tabManager.newFile());
   on(refs.btnDepthForward, "click", () => tabManager.cycleDepth(1));
   on(refs.btnDepthBack, "click", () => tabManager.cycleDepth(-1));
 
