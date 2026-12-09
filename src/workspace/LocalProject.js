@@ -178,48 +178,38 @@ export class LocalProject {
       const writable = await file.fileHandle.createWritable();
       await writable.write(content);
       await writable.close();
-      this.workspaceSession?.markClean(file.id);
+      this.workspaceSession?.markClean(file.id, content);
       return true;
     }
 
-    if (this.mode === "opfs" && file.opfsPath && this.dirHandle) {
-      await this._writeOpfsPath(file.opfsPath, content);
-      this.workspaceSession?.markClean(file.id);
-      return true;
-    }
-
-    // Untitled → OPFS sandbox
-    if (opfsSupported()) {
+    if (file.opfsPath && (this.mode !== "opfs" || !this.dirHandle)) {
+      if (!opfsSupported()) throw new Error("OPFS is not available");
       const root = await navigator.storage.getDirectory();
-      const project = await root.getDirectoryHandle("rain-edit-project", {
-        create: true,
-      });
-      const name = file.name || `untitled-${file.id}.txt`;
-      const handle = await project.getFileHandle(name, { create: true });
-      const writable = await handle.createWritable();
-      await writable.write(content);
-      await writable.close();
-      file.fileHandle = handle;
-      file.opfsPath = name;
-      file.localPath = name;
-      this.mode = this.mode || "opfs";
-      this.dirHandle = this.dirHandle || project;
-      this.workspaceSession?.markClean(file.id);
-      this.workspaceSession?.setProject({
-        kind: "opfs",
-        name: "rain-edit-project",
-      });
+      const project = await root.getDirectoryHandle("rain-edit-project");
+      file.fileHandle = await this._writePath(project, file.opfsPath, content);
+      this.workspaceSession?.markClean(file.id, content);
+      return true;
+    }
+
+    if (this.dirHandle && this.mode) {
+      const path = file.opfsPath || file.localPath || file.name || `untitled-${file.id}.txt`;
+      file.fileHandle = await this._writePath(this.dirHandle, path, content);
+      file.localPath = path;
+      if (this.mode === "opfs") file.opfsPath = path;
+      this.workspaceSession?.markClean(file.id, content);
       return true;
     }
 
     return false;
   }
 
-  async _writeOpfsPath(path, content) {
-    const parts = path.split("/").filter(Boolean);
-    let dir = this.dirHandle;
+  async _writePath(dir, path, content) {
+    const parts = path.split("/");
+    if (parts.some((part) => !part || part === "." || part === "..")) {
+      throw new Error("Invalid local file path");
+    }
     for (let i = 0; i < parts.length - 1; i++) {
-      dir = await dir.getDirectoryHandle(parts[i], { create: true });
+      dir = await dir.getDirectoryHandle(parts[i]);
     }
     const handle = await dir.getFileHandle(parts[parts.length - 1], {
       create: true,

@@ -112,15 +112,31 @@ export function createFileActions({
   }
 
   /**
-   * Ctrl/Cmd+S: sonic boom, then save the tab back to its note if it is one,
-   * else flush the local autosave draft.
+   * Ctrl/Cmd+S: save to the active local project, a note, or the local draft.
    */
-  function saveNote() {
+  async function saveNote() {
     document.body.classList.add("sonic-boom-active");
     setTimeout(() => document.body.classList.remove("sonic-boom-active"), 400);
 
     const file = activeFile();
     if (!file || file.isImage) return;
+    if (localProject && (file.fileHandle || file.opfsPath || localProject.mode)) {
+      try {
+        if (await localProject.saveActiveLocal()) {
+          tabManager._showToast?.(`Saved ${file.name}`);
+          return;
+        }
+        throw new Error("Local workspace is unavailable");
+      } catch (err) {
+        console.error("[localProject] save failed:", err);
+        tabManager._showToast?.(`❌ Couldn't save ${file.name}: ${err.message}`, true);
+        return;
+      }
+    }
+    if (file.localPath) {
+      tabManager._showToast?.("❌ Reopen the local folder before saving", true);
+      return;
+    }
     if (!(file.cabinetType === "notes" || file.noteName)) {
       saveDraft();
       return;
@@ -132,7 +148,7 @@ export function createFileActions({
       .saveNote(noteName, content)
       .then((result) => {
         if (result && result.success) {
-          workspaceSession?.markClean(file.id);
+          workspaceSession?.markClean(file.id, content);
           tabManager._showToast(`✅ Note "${noteName}" saved!`);
         } else {
           tabManager._showToast(`❌ Failed to save note "${noteName}"`, true);

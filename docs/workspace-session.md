@@ -26,9 +26,11 @@ Export/import uses the same JSON (`SESSION_VERSION = 1`) via dock **Export layou
 ## Autosave and unload
 
 Every edit schedules a save (`WorkspaceSession.schedulePersist`): a 400 ms trailing
-debounce, capped at 2 s so continuous typing still saves. **Ctrl/Cmd+S** on a tab that
-is not a note saves the draft immediately and shows a toast (note tabs still save
-back to their note; **Ctrl+Shift+S** saves to a file / the VPS).
+debounce, capped at 2 s so continuous typing still saves. **Ctrl/Cmd+S** saves the
+active document to its local file or the active folder/OPFS workspace, then shows a
+toast and clears its dirty marker. Edits made during the write remain dirty. Without
+a local workspace, note tabs save back to their note and other tabs save the browser
+draft immediately. **Ctrl+Shift+S** saves to a file / the VPS.
 
 An IndexedDB write is asynchronous and is lost if the page goes away first (a reload
 right after typing). So `beforeunload`, `pagehide` and a hidden `visibilitychange` call
@@ -46,7 +48,7 @@ the stash is skipped (with a console warning) and the debounced save is all that
 | Drag-drop | Files or folders onto `#container` |
 | OPFS sandbox | `navigator.storage.getDirectory()` → `rain-edit-project/` when no permission |
 
-Local/OPFS saves go through `LocalProject.saveActiveLocal()` (also attempted from the VPS save path when the tab has a `fileHandle` / `opfsPath`).
+Local/OPFS saves go through `LocalProject.saveActiveLocal()` (also attempted from the VPS save path when the tab has a `fileHandle` / `opfsPath`). Folder handles are not restored across reloads; reopen the folder before saving a restored folder tab.
 
 ## Remote session sync (opt-in)
 
