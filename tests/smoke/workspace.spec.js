@@ -115,3 +115,27 @@ test("Ctrl+S saves the active document to OPFS and clears its dirty marker", asy
   });
   expect(updated).toContain("// second edit");
 });
+
+test("folder save failures leave the active tab dirty and show an error", async ({ page }) => {
+  await bootAndType(page);
+  await page.evaluate(async () => {
+    const { localProject } = await import("/src/appContext.js");
+    localProject.mode = "fsa";
+    localProject.dirHandle = {
+      async getFileHandle() {
+        return {
+          async createWritable() {
+            return {
+              async write() { throw new Error("Permission denied"); },
+              async close() {},
+            };
+          },
+        };
+      },
+    };
+  });
+
+  await page.keyboard.press("Control+S");
+  await expect(page.locator("#note-save-toast")).toContainText("Permission denied");
+  await expect(page.locator(".tab-item.dirty")).toHaveCount(1);
+});
