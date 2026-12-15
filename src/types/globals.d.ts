@@ -16,6 +16,7 @@ declare module "*?worker" {
 // Vite injects typed build-time env. Only the vars this app reads are declared;
 // extend as needed.
 interface ImportMetaEnv {
+  readonly DEV: boolean;
   readonly VITE_STORAGE_BASE_URL?: string;
   readonly [key: string]: string | boolean | undefined;
 }

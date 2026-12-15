@@ -44,6 +44,7 @@ import { initDepthGestures } from "../interactions/initDepthGestures.js";
 import { initInteractions } from "../interactions/initInteractions.js";
 import { ShaderPreview } from "../editor/ShaderPreview.js";
 import { GlobalSearch } from "../editor/GlobalSearch.js";
+import { publicAssetUrl } from "../runtime/publicAsset.js";
 
 /**
  * @typedef {object} CreateAppOptions
@@ -262,8 +263,8 @@ export function createApp({ doc = document, win = window, clock = appClock } = {
         return img;
       };
       dayCycle.textureSets.sun = {
-        bg: load("./img/texture-sun-bg.png"),
-        fg: load("./img/texture-sun-fg.png"),
+        bg: load(publicAssetUrl("img/texture-sun-bg.png")),
+        fg: load(publicAssetUrl("img/texture-sun-fg.png")),
       };
     };
     preloadSun();

@@ -14,6 +14,8 @@ npm run ci
 ```
 
 The browser smoke requires a one-time `npx playwright install chromium`.
-There is no lint command. Deployments use the existing `deploy.py` with
-`DEPLOY_TOKEN` supplied through the process environment; never store a token in
-source control.
+There is no lint command (the gate is `check` + `typecheck` + `check:secrets`).
+Deployments use `deploy.py` (see `docs/release/hosting.md`) with `DEPLOY_TOKEN`
+supplied through the process environment; never store a token in source control.
+If the installed Chromium differs from the pinned Playwright's, set
+`CHROMIUM_PATH` for `npm run test:smoke` and `scripts/capture-state.mjs`.
