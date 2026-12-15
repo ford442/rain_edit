@@ -22,6 +22,9 @@ export default defineConfig({
       use: {
         ...devices["Desktop Chrome"],
         launchOptions: {
+          // Optional: use an already-installed Chromium whose build differs from
+          // the one the pinned Playwright expects (CHROMIUM_PATH=/path/to/chrome).
+          executablePath: process.env.CHROMIUM_PATH || undefined,
           args: [
             "--disable-dev-shm-usage",
             "--use-gl=swiftshader",

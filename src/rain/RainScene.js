@@ -3,6 +3,7 @@ import { WaterMapSim } from "./WaterMapSim.js";
 import { createRainEffects } from "./rainEffects.js";
 import { resizeCanvasToDisplaySize } from "../rendering/createGLContext.js";
 import { Compositor } from "../rendering/Compositor.js";
+import { publicAssetUrl } from "../runtime/publicAsset.js";
 import { RAIN_VERTEX, WATER_BACK, WATER_FRONT } from "../shaders/index.js";
 
 const RAIN_CHANCE_DEFAULT = 0.3;
@@ -125,20 +126,12 @@ export class RainScene {
   }
 
   async init() {
-    const bgImg =
-      (await awaitImage("./img/texture-rain-bg.png")) ||
-      (await awaitImage("/ra1n/img/weather/texture-rain-bg.png"));
-    const fgImg =
-      (await awaitImage("./img/texture-rain-fg.png")) ||
-      (await awaitImage("/ra1n/img/weather/texture-rain-fg.png"));
+    const bgImg = await awaitImage(publicAssetUrl("img/texture-rain-bg.png"));
+    const fgImg = await awaitImage(publicAssetUrl("img/texture-rain-fg.png"));
     this._staticBgImg = bgImg;
     this._staticFgImg = fgImg;
-    const dropAlpha =
-      (await awaitImage("./img/drop-alpha.png")) ||
-      (await awaitImage("/ra1n/img/drop-alpha.png"));
-    const dropColor =
-      (await awaitImage("./img/drop-color.png")) ||
-      (await awaitImage("/ra1n/img/drop-color.png"));
+    const dropAlpha = await awaitImage(publicAssetUrl("img/drop-alpha.png"));
+    const dropColor = await awaitImage(publicAssetUrl("img/drop-color.png"));
 
     const raindrops = await WaterMapSim.create(
       this.backCanvas.width,

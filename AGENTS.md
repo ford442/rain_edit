@@ -29,7 +29,7 @@ Key product features:
 
 | Layer          | Choice                                                                                        |
 | -------------- | --------------------------------------------------------------------------------------------- |
-| Build tool     | Vite 5                                                                                        |
+| Build tool     | Vite 7 (`vite.config.mjs`), Node 22 (`.nvmrc`)                                                |
 | Language       | Vanilla ES modules (JavaScript), no TypeScript                                                |
 | Editor         | `monaco-editor` v0.56.0 via tree-shaken entry points in `src/editor/setupMonaco.js` (see `docs/editor.md`) |
 | 3D graphics    | `three` v0.183.2 (used only in `Cabinet3D.js`)                                                |
@@ -46,8 +46,9 @@ Key product features:
 root/
   index.html              # SPA shell: many layered divs/canvases for effects
   package.json            # npm scripts: dev, test, check, smoke, build, preview, ci
-  vite.config.js          # Vite config (wasm assets, ES workers; shaders use built-in ?raw)
-  git.sh                  # Simple helper: git add/commit/push
+  vite.config.mjs         # Vite config (browser target, sourcemap/chunk policy, wasm assets, ES workers, build identity)
+  deploy.py               # Deploy dist/ to preview/production (env-only credentials; see docs/release/hosting.md)
+  .nvmrc, .env.example    # Node 22 pin; documented VITE_* build-time env
   src/
     main.js               # Entry point: imports and calls createApp() — nothing else
     appContext.js         # Shared runtime refs (managers, editor, DOM roots, rain layers); never window.*
@@ -158,6 +159,7 @@ root/
     rain-sim/             # Rust wasm32 droplet sim → src/rain/wasm/rain_sim.wasm
                           # (toolchain pinned by rust-toolchain.toml; wasm + manifest checked in)
   docs/
+    release/              # Release track: supported-browsers, build-baseline, hosting (headers, deploy, rotation), state-of-the-app report template
     workspace-session.md  # Session schema, StorageAPI sync, local project mode
     editor.md             # Monaco 0.56 wiring, GLSL/WGSL, shader preview, global search
     depth-interactions.md # Depth/reveal/lens gesture families and which src/interactions/ class owns each
@@ -166,7 +168,6 @@ root/
   public/img/             # Local texture assets (drop-alpha, drop-color, textures, backgrounds)
   public/audio/           # thunder.opus (WeatherAudio thunder sample)
   tests/                  # Focused Node tests for extracted domain modules
-  Kimi_Agent/             # Agent workspace: patches and alternate file versions (not part of main build)
   .github/copilot-instructions.md  # Copilot guidance; references this file as primary architecture doc
 ```
 
@@ -195,7 +196,7 @@ root/
 
 ```bash
 # Install dependencies
-npm install
+npm ci            # reproducible install from package-lock.json (use `npm install` only to change dependencies)
 
 # Start dev server (http://localhost:5173)
 npm run dev
@@ -223,7 +224,9 @@ npm run ci
 npm run preview
 ```
 
-The Vite dev server is configured to allow file-system access to the parent directory (`'..'`) so the project can reuse image assets from a sibling repo (`../ra1n`). If you prefer to avoid this, copy texture assets into `public/img/`.
+Textures and other runtime-fetched files live in `public/img/` and `public/audio/`. Resolve them with `publicAssetUrl()` from `src/runtime/publicAsset.js` — never a page-relative string like `"./img/x.png"`, which breaks when the app is mounted on a sub-path (`tests/public-asset.test.js` enforces this for the known call sites). The dev server still allows FS access to `'..'` (`server.fs.allow`), a leftover from when assets were shared with a sibling repo; the app no longer reads from one.
+
+`npm run build` also writes `dist/version.json` (`sha`, `shortSha`, `builtAt`, `version`, `dirty`) and a `<meta name="build-sha">` tag (`scripts/build-identity.mjs`). It fails if the commit cannot be determined; set `BUILD_SHA` to the full hash when building outside a git checkout.
 
 ---
 
@@ -333,24 +336,25 @@ shaders in TS, introducing a UI framework.
 
 ## Deployment
 
-Production builds are emitted to `dist/` via `npm run build`. Deploy them through the storage service with a token supplied only through the process environment:
+Production builds are emitted to `dist/` via `npm run build` (with `dist/version.json` recording the commit). `deploy.py` deploys that exact build; credentials come only from the process environment:
 
 ```bash
 export DEPLOY_TOKEN='<token from the project secret manager>'
-python deploy.py
+export DEPLOY_ENDPOINT='<receiver base URL>' DEPLOY_PREVIEW_URL='<preview URL>'
+python deploy.py --target preview --dry-run
+python deploy.py --target preview            # production: --target production --yes
 ```
 
-`deploy.py` fails before making network requests if `DEPLOY_TOKEN` is missing. Never commit the token or put it in a tracked configuration file. `.env` is gitignored, but the script does not load it automatically.
+`deploy.py` refuses (before any network call) when the token/endpoint/URL are missing, and refuses a dirty tree or a missing, dirty or stale `dist/`. It never uploads source maps, asks the host to keep previous releases, and verifies `<url>/version.json` after uploading. Never commit the token or put it in a tracked file; `.env` is gitignored and the script does not read it. The host/preview/production decisions, required response headers, receiver contract and token rotation are in `docs/release/hosting.md` (several are still open). `.github/workflows/preview.yml` is the manual CI path. Release evidence: `scripts/capture-state.mjs` and `docs/release/state-of-the-app.md`.
 
 ---
 
 ## Security Considerations
 
-- **`vite.config.js` allows FS access to `'..'`**. This is intentional for local development asset sharing but should be reviewed if the dev server is ever exposed.
+- **`vite.config.mjs` allows FS access to `'..'`**. This is intentional for local development asset sharing but should be reviewed if the dev server is ever exposed.
 - The app fetches remote content from `https://storage.noahcohn.com` (configurable via `VITE_STORAGE_BASE_URL`). File names (remote, VPS, cabinet) and file/note content are **untrusted**. Render them with `textContent`; when markup is unavoidable use `src/dom/sanitize.js`: `escapeHtml()` for strings, `setColorizedHtml()` for Monaco `colorize()` output, `setSanitizedHtml(el, html, MARKDOWN_POLICY)` for ReferenceManager markdown. Both rebuild DOM from a strict tag/attribute/class allowlist after inert `DOMParser` parsing. `tests/architecture.test.js` fails on any `innerHTML`/`outerHTML` assignment that is not an empty or static literal, and on `insertAdjacentHTML`/`document.write`. If a future feature needs general HTML (not the two fixed shapes), add `dompurify` rather than widening the allowlists.
 - `DEPLOY_TOKEN` is required for production deployment and must be supplied through the process environment. Store it in the project secret manager, rotate it immediately after any suspected exposure, and never commit it.
-- `deploy_old.py` is a legacy SFTP helper. It must prompt interactively for its password; never replace the prompt with a source-code literal.
-- A deploy token was previously committed. Removing it from the current tree does not remove it from Git history; coordinate a `git filter-repo` or BFG rewrite before force-pushing if the repository is or was public.
+- A deploy token was previously committed and this repository is **public**: treat that token as compromised. Rotation and the history-rewrite decision are tracked in `docs/release/hosting.md`.
 
 ---
 
@@ -499,15 +503,14 @@ They are defined **only** as rows in `src/interactions/lenses/catalog.js`
 
 ## Notes for Agents
 
-- The `Kimi_Agent/` directory contains patches and alternate file versions. It is **not part of the main build** and should not be edited unless you are specifically working on agent-side patches.
 - If you change any of the above architectural patterns (build tool, module wiring, backend base URL handling, or depth/view-mode systems), update this file to keep it accurate.
 
 ---
 
 ## Cursor Cloud specific instructions
 
-- **Runtime**: Node 22 (`package.json` requires `>=22.0.0`). Dependencies install with plain `npm install`; the startup update script already runs this, so you normally do not need to reinstall.
-- **Run the app (dev)**: `npm run dev` (Vite dev server, default port `5173`). Standard commands live in the `Build & Dev Commands` section above and in `package.json` — don't duplicate them. `dev.log` in the repo shows a past run using `--host 0.0.0.0 --port 3000`; that host/port is arbitrary, the app works on the default `5173`.
+- **Runtime**: Node 22 (`package.json` requires `>=22.0.0`). Dependencies install with `npm ci` (exact lockfile); the startup update script already runs an install, so you normally do not need to reinstall.
+- **Run the app (dev)**: `npm run dev` (Vite dev server, default port `5173`). Standard commands live in the `Build & Dev Commands` section above and in `package.json` — don't duplicate them. The host/port is arbitrary; the app works on the default `5173`.
 - **Lint/tests**: no linter is configured. Use `npm test` for focused Node tests, `npm run check` for the JavaScript parse gate, `npm run test:smoke` for the canonical browser smoke, and `npm run ci` for the complete local gate.
 - **`src/` is split into many hand-maintained module files** (`boot/*.js`, `tabManager/*.js`, `cabinet3d/*.js`, `styles_*.css`, etc.). Vite fails hard on any single syntax error in these: `npm run dev` shows a blank page with a `Failed to scan for dependencies` / `Pre-transform error` in the Vite terminal, and `npm run build` aborts with `invalid JS syntax`. If the app renders blank, first check the Vite terminal (or run `node_modules/.bin/esbuild <file> --outfile=/dev/null` on suspect files) to locate the offending fragment before debugging anything else.
-- **Backend**: `StorageAPI.js` calls the remote FastAPI backend at `https://storage.noahcohn.com` (override with `VITE_STORAGE_BASE_URL`). There is no local backend to run — File Cabinet / VPS Files features depend on that remote host being reachable. The editor, rain effects, tabs, and view modes all work fully offline without it.
+- **Backend**: `StorageAPI.js` calls the remote FastAPI backend at `https://storage.noahcohn.com` (override at build time with `VITE_STORAGE_BASE_URL`; see `.env.example`). There is no local backend to run — File Cabinet / VPS Files features depend on that remote host being reachable. The editor, rain effects, tabs, and view modes all work fully offline without it.

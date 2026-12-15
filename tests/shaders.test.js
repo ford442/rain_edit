@@ -66,7 +66,7 @@ test("glslify is gone: no ?glslify imports, plugin, or dependency", () => {
   const pkg = JSON.parse(readFileSync(join(root, "package.json"), "utf8"));
   assert.equal(pkg.dependencies?.glslify, undefined);
   assert.equal(pkg.devDependencies?.glslify, undefined);
-  assert.doesNotMatch(readFileSync(join(root, "vite.config.js"), "utf8"), /import\s+glslify/);
+  assert.doesNotMatch(readFileSync(join(root, "vite.config.mjs"), "utf8"), /import\s+glslify/);
   const walk = (dir) =>
     readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
       e.isDirectory() ? walk(join(dir, e.name)) : e.name.endsWith(".js") ? [join(dir, e.name)] : [],

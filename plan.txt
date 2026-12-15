@@ -1,5 +1,0 @@
-1. We will focus on polishing the existing, partially-implemented view mode `floating-nexus`.
-2. As per Issue #290 constraints, no new lenses will be added. We will only add CSS blocks to `src/styles_echo/view-modes-dynamic.css` for `.floating-nexus-active`.
-3. The design will feature premium glassmorphism, depth-aware transforms based on existing layout variables (`--tx`, `--ty`, `--tz`, `--rot-x`, `--rot-y`, `--item-index`), subtle rain-reactive glow, and an engaging hover state.
-4. We will run pre-commit tests (`npm run ci`).
-5. Then we will submit the changes.

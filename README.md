@@ -2,7 +2,7 @@
 
 ## Quick start
 
-1. Install dependencies: `npm install`
+1. Use Node 22 (`nvm use`, see `.nvmrc`) and install dependencies: `npm ci`
 2. Run dev server: `npm run dev`
 3. Open http://localhost:5173
 
@@ -40,13 +40,20 @@ there are no other verification scripts in the tree.
   GLSL ES 1.00 copies (`*.es100.*`) for the WebGL1 fallback, imported verbatim
   with Vite's `?raw` through `src/shaders/index.js`. There is no shader
   preprocessor (glslify was removed). See `docs/rendering-contexts.md`.
-- This demo reuses the original raindrops simulation from `../ra1n/src/raindrops.js` to drive the dynamic water map. The Vite dev server is configured to allow access to the parent folder (so assets can be referenced from the original project). If you prefer to copy images locally, put them under `public/img/`.
+- Textures live in `public/img/`. Load them through `publicAssetUrl()` (`src/runtime/publicAsset.js`) so they resolve wherever the app is mounted.
+- Backend: File Cabinet / VPS Files talk to `https://storage.noahcohn.com`; override at build time with `VITE_STORAGE_BASE_URL` (see `.env.example`).
+- `npm audit` is clean; `docs/release/build-baseline.md` records how, the lint position and the bundle-size baseline. Supported browsers: `docs/release/supported-browsers.md`.
 
 ## Deployment
 
-1. Build the production bundle: `npm run build`
-2. Obtain the current deploy token from the project secret manager. Never commit it or place it in a tracked file.
-3. Export it for the current shell: `export DEPLOY_TOKEN='<token>'`
-4. Run `python deploy.py`
+1. Build: `npm run build` (writes `dist/version.json` with the commit SHA).
+2. Get the deploy token from the project secret manager. Never commit it.
+3. Export it, plus the receiver and public URL, in the current shell:
+   `export DEPLOY_TOKEN='<token>' DEPLOY_ENDPOINT='<receiver>' DEPLOY_PREVIEW_URL='<url>'`
+4. Rehearse, then deploy: `python deploy.py --target preview --dry-run`, then `python deploy.py --target preview`.
 
-The deploy script exits before making network requests when `DEPLOY_TOKEN` is missing. Local `.env` files are ignored by Git, but `deploy.py` reads only the process environment and does not load `.env` automatically.
+`deploy.py` reads only the process environment (never `.env`), exits before any
+network request when credentials are missing, and refuses a dirty tree or a
+stale `dist/`. Host headers, the receiver contract, token rotation and the open
+host decisions are in `docs/release/hosting.md`. Capture release evidence with
+`node scripts/capture-state.mjs <url>` (template: `docs/release/state-of-the-app.md`).
