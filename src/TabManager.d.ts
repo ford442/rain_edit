@@ -5,6 +5,7 @@
 
 import type * as monaco from "monaco-editor/editor.js";
 import type { EchoLayer } from "./tabManager/EchoLayer.js";
+import type { EchoVeil } from "./tabManager/echoVeil.js";
 
 /** An open document tracked by the TabManager. */
 export interface TabFile {
@@ -106,6 +107,13 @@ export class TabManager {
   _renderEchoes(): void;
   /** Recompute echo placements without rebinding (archway scroll, resize). */
   relayoutEchoes(): void;
+  /** Current resting opacity (0.1–1) and blur (0–12 px) of the inactive documents. */
+  getEchoVeil(): EchoVeil;
+  /**
+   * Set how translucent / rain-blurred the inactive documents rest. Applies
+   * live to mounted echoes; values are clamped, omitted fields are kept.
+   */
+  setEchoVeil(veil: Partial<EchoVeil>): EchoVeil;
   /** Re-render the tab strip (dirty markers, depth badges). */
   _renderTabs(): void;
   /** Next id handed out by addFile (reset by a session restore). */

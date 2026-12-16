@@ -50,6 +50,7 @@
     "src/tabManager/viewModes.js",
     "src/tabManager/layouts/*.js",
     "src/tabManager/EchoLayer.js",
+    "src/tabManager/echoVeil.js",
     "src/appContext.js",
     "src/workspace/WorkspaceSession.js",
     "src/workspace/sessionSchema.js",

@@ -228,8 +228,7 @@ export class EchoCard {
     }
 
     el.style.setProperty("--parallax-factor", String(Math.max(0.05, 0.3 - index * 0.08)));
-    el.style.setProperty("--base-opacity", String(Math.max(0.15, 0.7 - index * 0.2)));
-    el.style.setProperty("--base-blur", `${Math.min(15, 3 + index * 3)}px`);
+    this.applyVeil();
     this.scanLine.style.setProperty("--index", String(index));
     if (index === 0) el.classList.add("echo-recent");
     if (index >= 2) el.classList.add("depth-aware-glitch");
@@ -252,6 +251,23 @@ export class EchoCard {
 
     setPeekIcon(this.peekBtn, false);
     this._renderBody(file, rich);
+  }
+
+  /**
+   * Write the resting opacity/blur for this card's recency index from the
+   * layer's veil (the dock's Background Docs sliders). Cheap and idempotent:
+   * called on every bind and again, in place, whenever a slider moves.
+   */
+  applyVeil() {
+    const { opacity, blur } = this.layer.veilFor(this.index);
+    const gravity = this.layer.gravityVeil();
+    const style = this.el.style;
+    style.setProperty("--base-opacity", String(opacity));
+    style.setProperty("--base-blur", `${blur}px`);
+    // Read by `.semantic-gravity-pull` (view-modes-layered.css), which forces
+    // its own --base-* with !important and so can't see the two above.
+    style.setProperty("--echo-gravity-opacity", String(gravity.opacity));
+    style.setProperty("--echo-gravity-blur", `${gravity.blur}px`);
   }
 
   /** @param {any} file @param {boolean} rich */

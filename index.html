@@ -209,6 +209,27 @@
           />
         </div>
 
+        <div class="dock-group" id="echo-veil-dock">
+          <label for="echo-opacity" title="How see-through the other open documents are while they sit behind the rain. Hover or click one to bring it forward."><span class="icon">🌫️</span> Background Docs: Opacity</label>
+          <input
+            id="echo-opacity"
+            type="range"
+            min="0.1"
+            max="1"
+            step="0.05"
+            value="0.7"
+          />
+          <label for="echo-blur" title="How much the rain blurs the other open documents (0 keeps them sharp)"><span class="icon">💧</span> Background Docs: Blur</label>
+          <input
+            id="echo-blur"
+            type="range"
+            min="0"
+            max="12"
+            step="0.5"
+            value="3"
+          />
+        </div>
+
         <div class="dock-group">
           <label title="Enter text to see it mapped into the environment"><span class="icon">📝</span> Reference Text</label>
           <textarea
