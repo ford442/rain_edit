@@ -13,6 +13,7 @@ Key product features:
 - Monaco editor with transparent cyberpunk theme; GLSL/WGSL highlighting and a live shader preview with inline compile errors.
 - Depth-aware global search across every open tab and reference card, shown as echo-layer pings.
 - Dual WebGL rain layers (front and back) driven by a dynamic water-map simulation.
+- Background Docs sliders (dock): how translucent / rain-blurred the inactive documents rest; hovering an echo or its tab still brings it fully forward.
 - Reference layer: floating markdown note cards with lantern, spotlight, frost, and rain-shield effects.
 - Connection manager / holographic minimap: draws animated canvas lines and a radar view of reference cards and echo documents.
 - Tab manager: 81 registry-driven 3D view modes (waterfall, cascade, orbit, scattered, isometric, stack, timeline, tunnel, grid, helix, pinboard, vortex, constellation, prism, coverflow, sphere, wave, black hole, rolodex, cylinder, galaxy, data-hive, origami, matrix-rain, crystal, fractal, …) over a virtualized echo layer.
@@ -100,6 +101,7 @@ root/
                           # (stacks, rings, curves, spheres, grids, scatter, solids); types.js (typed)
       EchoLayer.js        # Virtualized echoes: ≤12 pooled cards, ≤8 colorized, stubs beyond (typed)
       echoCard.js         # One recyclable .echo-document: DOM built + listeners bound once
+      echoVeil.js         # Pure: resting opacity/blur of inactive docs (Background Docs sliders + storage) (typed)
       symbols.js          # Regex symbol extraction for echo outlines
       constants.js        # Depth z-indices/icons/titles, toast duration (typed)
     dom/
@@ -243,6 +245,7 @@ Textures and other runtime-fetched files live in `public/img/` and `public/audio
   ```
 - **Custom events** are used for cross-module communication when direct references would create awkward circular imports (e.g. `fileCubeClicked`, `echo-peek`, `document-splash`).
 - **CSS variables** drive many runtime visual effects (mouse coordinates, depth offsets, parallax, transforms, etc.). The JS frequently reads/writes inline styles and CSS custom properties.
+- **Never set `position` (or an explicit size) on `#editor` outside `styles_base/shell-and-editor.css`.** It is `position: absolute; inset: 0`, and `styles_ui.css` (with its `styles_14/` imports) loads *later*, so a stray `#editor { position: relative }` wins the cascade, collapses the editor to ~7px, and — because the pointer parallax normalises against `#editor`'s rect — flings every echo thousands of px off-screen on the first mouse move. `tests/smoke/echo-veil.spec.js` guards this.
 - **Shaders** are plain GLSL files imported through `src/shaders/index.js` with Vite's built-in `?raw`; there is no shader preprocessor.
 - **No linting or formatting config** is present. Follow the existing 2-space indentation and keep lines reasonably short.
 - When adding new DOM elements from JS, create them with `document.createElement`, set classes/styles explicitly, and append. No JSX or template system is used.
@@ -279,7 +282,7 @@ How it works:
   `src/audio/WeatherAudio.js`, the
   frame clock `src/runtime/AppClock.js`, the boot seam
   `src/boot/createApp.js` + `domRefs.js`, the echo seam
-  `src/tabManager/EchoLayer.js` + `layouts/*.js` + `viewModes.js` +
+  `src/tabManager/EchoLayer.js` + `echoVeil.js` + `layouts/*.js` + `viewModes.js` +
   `constants.js`, `src/dom/sanitize.js`, the rendering seam
   `src/rendering/{create2DContext,createGPUContext,shaderProgram,Compositor,ShaderDebugOverlay}.js`
   + `src/shaders/index.js`, the shared-refs module `src/appContext.js`, the
@@ -496,6 +499,21 @@ They are defined **only** as rows in `src/interactions/lenses/catalog.js`
   time; each sync resets the card's classes/inline style like a fresh node.
   `tabManager.relayoutEchoes()` re-places without rebinding (archway scroll).
   Inspect with `tabManager.echoLayer.getDiagnostics()`.
+- **Echo veil (Background Docs sliders):** how translucent/blurred inactive docs *rest* is
+  `tabManager/echoVeil.js` (pure; peak opacity 0.1–1, nearest-echo blur 0–12px; defaults 0.7 / 3px
+  reproduce the original `max(0.15, 0.7 − 0.2 i)` / `min(15, 3 + 3 i)` falloff; blur is capped at
+  24px). `EchoCard.applyVeil()` writes `--base-opacity` / `--base-blur` per card, on every bind
+  *and* in place when a slider moves (`EchoLayer.setVeil()` — no rebind, so hover/peek state
+  survives a drag). Same-language echoes (`.semantic-gravity-pull`) force their own values with
+  `!important`, so they read `--echo-gravity-opacity` / `--echo-gravity-blur` (same defaults, scaled
+  with the veil via `gravityVeilFor`). Any new CSS that forces `--base-opacity` / `--base-blur` must
+  do the same or the sliders won't reach it. The dock sliders (`#echo-opacity`, `#echo-blur`) are
+  wired in `boot/dockControls.js` and persisted in `localStorage['rain-edit:echoVeil']`. Public
+  API: `tabManager.getEchoVeil()` / `setEchoVeil({ opacity?, blur? })`. This is only the *resting*
+  look: hovering an echo or its tab (`.peek` / `:hover` in `styles_views/echo-transition-effects.css`)
+  goes to opacity 1, no blur, regardless of the veil. Echoes are below the editor (`z-index` 4 vs 5), so
+  direct pointer hover/click on a card only reaches it when the editor isn't in the way; the
+  tab strip's hover/click is the always-available route.
 - **Adding a view mode:** one `VIEW_MODES` row + one pure layout + its CSS +
   an `<option>` in `index.html` (the test suite checks every option is wired).
 

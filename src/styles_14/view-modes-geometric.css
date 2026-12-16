@@ -38,7 +38,11 @@ body.pulse-wave-active .echo-document {
 
 /* 2. Editor Aurora Border Spin */
 #editor {
-  position: relative;
+  /* Do not set `position` here: shell-and-editor.css makes #editor
+     `position: absolute; inset: 0`, and this sheet loads later. A
+     `position: relative` override collapsed the editor to ~7px and made the
+     pointer parallax (normalised against its rect) fling every echo off-screen.
+     Being absolute already makes #editor the containing block for ::before. */
   /* border-radius inherited from var(--ui-radius-lg) in shell-and-editor.css */
 }
 #editor::before {

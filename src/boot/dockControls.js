@@ -3,6 +3,44 @@ import { interactionState } from "../interactions/interactionState.js";
 import { triggerZScan } from "../effects/zScan.js";
 import { VIEW_MODE_TOGGLES } from "../workspace/sessionSchema.js";
 import { normalizeTimeMode } from "../rain/DayCycle.js";
+import { readEchoVeil, writeEchoVeil } from "../tabManager/echoVeil.js";
+
+/** `localStorage`, or null where merely touching it throws (sandboxed frames). */
+function safeLocalStorage() {
+  try {
+    return typeof localStorage !== "undefined" ? localStorage : null;
+  } catch {
+    return null;
+  }
+}
+
+/**
+ * The "Background Docs" sliders: how translucent / rain-blurred the inactive
+ * documents rest. Restores the saved veil, applies it, then applies + saves on
+ * every drag. This only sets the *resting* look: hovering an echo (or its tab)
+ * brings it fully forward via the `.peek` / `:hover` rule in
+ * styles_views/echo-transition-effects.css, whatever the sliders say.
+ *
+ * @param {import("./domRefs.js").DomRefs} refs
+ * @param {import("../TabManager.js").TabManager} tabManager
+ * @param {Pick<Storage, "getItem" | "setItem"> | null} storage
+ */
+function bindEchoVeilControls(refs, tabManager, storage) {
+  const { echoOpacitySlider, echoBlurSlider } = refs;
+  const veil = tabManager.setEchoVeil(readEchoVeil(storage));
+  if (echoOpacitySlider) echoOpacitySlider.value = String(veil.opacity);
+  if (echoBlurSlider) echoBlurSlider.value = String(veil.blur);
+
+  const apply = () => {
+    const next = tabManager.setEchoVeil({
+      opacity: echoOpacitySlider ? parseFloat(echoOpacitySlider.value) : undefined,
+      blur: echoBlurSlider ? parseFloat(echoBlurSlider.value) : undefined,
+    });
+    writeEchoVeil(storage, next);
+  };
+  on(echoOpacitySlider, "input", apply);
+  on(echoBlurSlider, "input", apply);
+}
 
 /**
  * @param {EventTarget | null} target
@@ -67,6 +105,7 @@ export function bindDockControls(deps) {
   });
   on(refs.cinematicToggle, "change", (e) => deps.cinematicFocus.setEnabled(e.target.checked));
   on(refs.opacitySlider, "input", () => focusDepth.updateVisuals());
+  bindEchoVeilControls(refs, tabManager, safeLocalStorage());
 
   on(refs.intensitySlider, "input", (e) => weatherSystem.setManualIntensity(parseInt(e.target.value, 10)));
   if (refs.weatherModeSelect) {

@@ -7,6 +7,7 @@ import {
 } from "./tabManager/constants.js";
 import { _extractSymbols, _symbolKindIcon } from "./tabManager/symbols.js";
 import { EchoLayer } from "./tabManager/EchoLayer.js";
+import { ECHO_VEIL_DEFAULTS } from "./tabManager/echoVeil.js";
 import {
   VIEW_MODES,
   VIEW_MODE_BODY_CLASSES,
@@ -448,6 +449,25 @@ export class TabManager {
   /** Recompute echo positions only (archway scroll, resize). */
   relayoutEchoes() {
     this.echoLayer?.relayout();
+  }
+
+  /**
+   * Current resting opacity/blur of the inactive documents (see echoVeil.js).
+   * @returns {{ opacity: number, blur: number }}
+   */
+  getEchoVeil() {
+    return this.echoLayer ? this.echoLayer.getVeil() : { ...ECHO_VEIL_DEFAULTS };
+  }
+
+  /**
+   * Set how translucent / rain-blurred the inactive documents rest. Takes
+   * effect immediately on mounted echoes and on every later bind. Values are
+   * clamped; omitted fields keep their current value.
+   * @param {{ opacity?: number, blur?: number }} veil
+   * @returns {{ opacity: number, blur: number }} the veil now in effect
+   */
+  setEchoVeil(veil) {
+    return this.echoLayer ? this.echoLayer.setVeil(veil) : this.getEchoVeil();
   }
 
   // ── Tabs UI ──────────────────────────────────────────────────────────────

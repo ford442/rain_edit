@@ -68,6 +68,8 @@ export function queryDomRefs(doc = document) {
     timeOfDaySelect: select("time-of-day"),
     worldMuteToggle: input("world-mute-toggle"),
     opacitySlider: required("editor-opacity", input("editor-opacity")),
+    echoOpacitySlider: input("echo-opacity"),
+    echoBlurSlider: input("echo-blur"),
     intensitySlider: input("storm-intensity"),
     theaterToggle: input("theater-mode"),
     cinematicToggle: input("cinematic-autofocus-mode"),

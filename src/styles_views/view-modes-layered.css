@@ -252,8 +252,10 @@ body.x-ray-active .echo-document:hover {
 /* Semantic Gravity Pull */
 .echo-document.semantic-gravity-pull {
   --tz: calc(-10px + var(--stack-z, 0px)) !important;
-  --base-opacity: 0.4 !important;
-  --base-blur: 2px !important;
+  /* 0.4 / 2px at the default Background Docs veil; EchoCard.applyVeil scales
+     them with the sliders (the fallbacks are the defaults). */
+  --base-opacity: var(--echo-gravity-opacity, 0.4) !important;
+  --base-blur: var(--echo-gravity-blur, 2px) !important;
   transform: translate3d(
       calc(
         calc(var(--tx, 0px) + var(--part-tx, 0px) + var(--repel-tx, 0px) + var(--repulse-tx, 0px)) *

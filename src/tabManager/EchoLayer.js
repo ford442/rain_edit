@@ -22,6 +22,13 @@ import { _extractSymbols } from "./symbols.js";
 import { DEPTH_ICONS, DEPTH_TITLES } from "./constants.js";
 import { echoBehavior } from "./viewModes.js";
 import {
+  ECHO_VEIL_DEFAULTS,
+  echoVeilFor,
+  gravityVeilFor,
+  mergeEchoVeil,
+  normalizeEchoVeil,
+} from "./echoVeil.js";
+import {
   defaultLayout,
   layoutFor,
   layoutInput,
@@ -31,6 +38,7 @@ import {
 
 /** @typedef {import("./layouts/types.js").Placement} Placement */
 /** @typedef {import("./layouts/types.js").Viewport} Viewport */
+/** @typedef {import("./echoVeil.js").EchoVeil} EchoVeil */
 
 /**
  * The slice of a TabFile EchoLayer reads.
@@ -144,6 +152,7 @@ export class EchoLayer {
    * @param {number} [opts.stubLimit]
    * @param {() => Viewport} [opts.viewport]
    * @param {() => number} [opts.scroll]       archway scroll offset
+   * @param {Partial<EchoVeil>} [opts.veil]    resting opacity/blur (see echoVeil.js)
    */
   constructor({
     root,
@@ -153,10 +162,13 @@ export class EchoLayer {
     stubLimit = ECHO_STUB_LIMIT,
     viewport = () => ({ width: window.innerWidth, height: window.innerHeight }),
     scroll = () => 0,
+    veil = ECHO_VEIL_DEFAULTS,
   }) {
     this.root = root;
     this.host = host;
     this.budget = { poolSize, richCount, stubLimit };
+    /** @type {EchoVeil} */
+    this._veil = normalizeEchoVeil(veil);
     this._viewport = viewport;
     this._scroll = scroll;
     /** @type {EchoCard[]} cards not currently mounted */
@@ -270,6 +282,41 @@ export class EchoLayer {
     this.sync(this._last);
   }
 
+  /** @returns {EchoVeil} a copy of the current resting opacity/blur */
+  getVeil() {
+    return { ...this._veil };
+  }
+
+  /**
+   * Change how translucent/blurred the echoes rest. Applied to the mounted
+   * cards in place (two custom properties each): nothing is rebound, so
+   * hover/peek state and colorized content are untouched while a slider drags.
+   * @param {Partial<EchoVeil>} next  merged over the current veil, then clamped
+   * @returns {EchoVeil} the veil now in effect
+   */
+  setVeil(next) {
+    this._veil = mergeEchoVeil(this._veil, next);
+    for (const card of this._cards.values()) card.applyVeil();
+    return this.getVeil();
+  }
+
+  /**
+   * Resting opacity/blur for the echo at recency `index` under the current veil.
+   * @param {number} index
+   * @returns {EchoVeil}
+   */
+  veilFor(index) {
+    return echoVeilFor(index, this._veil);
+  }
+
+  /**
+   * Resting opacity/blur for same-language ("semantic gravity") echoes.
+   * @returns {EchoVeil}
+   */
+  gravityVeil() {
+    return gravityVeilFor(this._veil);
+  }
+
   /**
    * Write a placement's CSS onto an echo or stub element.
    * @param {HTMLElement} el
@@ -360,7 +407,7 @@ export class EchoLayer {
     return html;
   }
 
-  /** @returns {{ cards: number, richCards: number, stubs: number, pooled: number, cachedDocs: number, poolSize: number, richCount: number, stubLimit: number }} */
+  /** @returns {{ cards: number, richCards: number, stubs: number, pooled: number, cachedDocs: number, poolSize: number, richCount: number, stubLimit: number, veil: EchoVeil }} */
   getDiagnostics() {
     let richCards = 0;
     for (const card of this._cards.values()) if (card.contentKey.endsWith(":rich")) richCards++;
@@ -371,6 +418,7 @@ export class EchoLayer {
       pooled: this._cards.size + this._freeCards.length,
       cachedDocs: this._info.size,
       ...this.budget,
+      veil: this.getVeil(),
     };
   }
 
