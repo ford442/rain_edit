@@ -172,12 +172,13 @@ test("rain sim backend toggle can switch js and wasm workers", async ({
 test("one AppClock drives every main-thread frame and pauses when hidden", async ({
   page,
 }) => {
-  // Record every distinct callback handed to requestAnimationFrame.
+  // Monaco schedules its own frames; track only direct calls from app modules.
   await page.addInitScript(() => {
     const native = window.requestAnimationFrame.bind(window);
     window.__rafCallbacks = new Set();
     window.requestAnimationFrame = (cb) => {
-      window.__rafCallbacks.add(cb);
+      const caller = new Error().stack?.split("\n")[2] || "";
+      if (caller.includes("/src/")) window.__rafCallbacks.add(cb);
       return native(cb);
     };
   });
@@ -194,13 +195,17 @@ test("one AppClock drives every main-thread frame and pauses when hidden", async
   }));
   expect(globals).toEqual({ tabManager: true, leaked: [] });
 
-  // Idle for a second: every RAF in that window must be the clock's tick.
+  // Even while Monaco renders, the only app-owned RAF must be the clock's tick.
   const rootCallbacks = await page.evaluate(async () => {
     window.__rafCallbacks.clear();
+    __appCtx.editor.setValue("smoke frame probe");
     await new Promise((r) => setTimeout(r, 1000));
-    return window.__rafCallbacks.size;
+    return {
+      count: window.__rafCallbacks.size,
+      clock: window.__rafCallbacks.has(__appCtx.clock._tick),
+    };
   });
-  expect(rootCallbacks).toBe(1);
+  expect(rootCallbacks).toEqual({ count: 1, clock: true });
 
   const diag = await page.evaluate(() => __appCtx.clock.getDiagnostics());
   expect(diag.tasks).toEqual(expect.arrayContaining(["rain", "cabinet", "fog", "matrix", "dust"]));
