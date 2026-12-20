@@ -342,13 +342,13 @@ shaders in TS, introducing a UI framework.
 Production builds are emitted to `dist/` via `npm run build` (with `dist/version.json` recording the commit). `deploy.py` deploys that exact build; credentials come only from the process environment:
 
 ```bash
-export DEPLOY_TOKEN='<token from the project secret manager>'
-export DEPLOY_ENDPOINT='<receiver base URL>' DEPLOY_PREVIEW_URL='<preview URL>'
+export DEPLOY_TOKEN='<storage manager deploy token>'
+export DEPLOY_PREVIEW_URL='<preview URL>'   # DEPLOY_ENDPOINT defaults to the storage manager
 python deploy.py --target preview --dry-run
 python deploy.py --target preview            # production: --target production --yes
 ```
 
-`deploy.py` refuses (before any network call) when the token/endpoint/URL are missing, and refuses a dirty tree or a missing, dirty or stale `dist/`. It never uploads source maps, asks the host to keep previous releases, and verifies `<url>/version.json` after uploading. Never commit the token or put it in a tracked file; `.env` is gitignored and the script does not read it. The host/preview/production decisions, required response headers, receiver contract and token rotation are in `docs/release/hosting.md` (several are still open). `.github/workflows/preview.yml` is the manual CI path. Release evidence: `scripts/capture-state.mjs` and `docs/release/state-of-the-app.md`.
+`deploy.py` zips `dist/` and uploads it through the storage manager's bundle endpoint, which pushes the files to the web host over SFTP. It refuses (before any network call) when the token, public URL or target folder is missing, and refuses a dirty tree or a missing, dirty or stale `dist/`. It never uploads source maps and verifies `<url>/version.json` after uploading. Never commit the token or put it in a tracked file; `.env` is gitignored and the script does not read it. The host/preview/production decisions, required response headers, storage manager contract and token rotation are in `docs/release/hosting.md` (several are still open). `.github/workflows/preview.yml` is the manual CI path. Release evidence: `scripts/capture-state.mjs` and `docs/release/state-of-the-app.md`.
 
 ---
 

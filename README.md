@@ -47,13 +47,13 @@ there are no other verification scripts in the tree.
 ## Deployment
 
 1. Build: `npm run build` (writes `dist/version.json` with the commit SHA).
-2. Get the deploy token from the project secret manager. Never commit it.
-3. Export it, plus the receiver and public URL, in the current shell:
-   `export DEPLOY_TOKEN='<token>' DEPLOY_ENDPOINT='<receiver>' DEPLOY_PREVIEW_URL='<url>'`
+2. Get the storage manager's deploy token. Never commit it.
+3. Export it, plus the public URL, in the current shell:
+   `export DEPLOY_TOKEN='<token>' DEPLOY_PREVIEW_URL='<url>'` (`DEPLOY_ENDPOINT` defaults to the storage manager)
 4. Rehearse, then deploy: `python deploy.py --target preview --dry-run`, then `python deploy.py --target preview`.
 
 `deploy.py` reads only the process environment (never `.env`), exits before any
 network request when credentials are missing, and refuses a dirty tree or a
-stale `dist/`. Host headers, the receiver contract, token rotation and the open
+stale `dist/`. Host headers, the storage manager contract, token rotation and the open
 host decisions are in `docs/release/hosting.md`. Capture release evidence with
 `node scripts/capture-state.mjs <url>` (template: `docs/release/state-of-the-app.md`).
