@@ -6,7 +6,7 @@ name: preview
 #
 # workflow_dispatch needs write access to this repository, so it never runs for
 # fork PRs, and the repository check below keeps forks from running it at all.
-# Credentials come from the `preview` environment's secrets; see
+# The token comes from the `preview` environment's DEPLOY_TOKEN secret; see
 # docs/release/hosting.md for the values to configure.
 on:
   workflow_dispatch:
@@ -26,8 +26,9 @@ jobs:
     environment: preview
     env:
       DEPLOY_TOKEN: ${{ secrets.DEPLOY_TOKEN }}
-      DEPLOY_ENDPOINT: ${{ secrets.DEPLOY_ENDPOINT }}
+      DEPLOY_ENDPOINT: ${{ vars.DEPLOY_ENDPOINT }}
       DEPLOY_PREVIEW_URL: ${{ vars.DEPLOY_PREVIEW_URL }}
+      DEPLOY_PREVIEW_FOLDER: ${{ vars.DEPLOY_PREVIEW_FOLDER }}
       BUILD_SHA: ${{ github.sha }}
     steps:
       - name: Check out repository

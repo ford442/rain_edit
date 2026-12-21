@@ -1,7 +1,8 @@
 # Hosting, deploy and rotation
 
-Status: **mechanism implemented, host decisions open.** The repo cannot identify
-the production host, so the items under *Decisions to record* need the owner.
+Status: **transport decided (storage manager), production host open.** The repo
+cannot identify the production host, so the open items under *Decisions to
+record* need the owner.
 
 ## Decisions to record (owner action)
 
@@ -10,7 +11,8 @@ the production host, so the items under *Decisions to record* need the owner.
 | Preview/staging host and URL | **Open.** Only known host: `https://test.1ink.us/rain-edit/` (Apache, sub-path; cited in bug reports #312–#325). It served a stale build (`index-CBBmnLmf.js`) and nothing in the repo deploys to it. Confirm it is the preview. |
 | Production host and URL | **Open.** Not identifiable from the repo. |
 | How preview and production paths differ | **Open.** The bundle is path-agnostic (`base: "./"`), so a sub-path or a root both work **as long as the URL ends in `/`** (below). |
-| Deploy transport | **Open.** `deploy.py` speaks the HTTP receiver contract below; the real host must either implement it or `upload()` in `deploy.py` must be swapped for the host's actual mechanism (rsync/SFTP/…). |
+| Deploy transport | **Decided (Dec 20): the storage manager** at `https://storage.noahcohn.com`, the same bundle endpoint this repo used before the release track (contract below). It pushes files to the web host over SFTP from the server. |
+| Storage manager target folders | **Partly open.** Preview defaults to `rain-edit` (the folder the old script used). Production has no default: set `DEPLOY_PRODUCTION_FOLDER` once the owner confirms which folder (or host) the storage manager maps to production. |
 | Deploy token rotation | **Open — do this before any deploy.** See below. |
 
 ## URL shape
@@ -75,45 +77,53 @@ curl -sI  "${U}assets/"                  | head -1        # expect 403/404, not 
 ## Deploying
 
 ```bash
-export DEPLOY_TOKEN=...            # from the secret manager; never commit, never paste in issues
-export DEPLOY_ENDPOINT=https://RECEIVER
+export DEPLOY_TOKEN=...            # the storage manager's deploy token; never commit, never paste in issues
 export DEPLOY_PREVIEW_URL=https://HOST/PATH/
+# optional: DEPLOY_ENDPOINT (default https://storage.noahcohn.com),
+#           DEPLOY_PREVIEW_FOLDER (default rain-edit)
 npm ci && npm run build            # dist/version.json records the commit
 python deploy.py --target preview --dry-run
 python deploy.py --target preview
 ```
 
 `deploy.py` reads credentials only from the process environment, checks them
-before any network call, and refuses a dirty tree, a missing/dirty/stale
-`dist/`, or `--keep < 2`. Production additionally needs `--yes` and
-`DEPLOY_PRODUCTION_URL`. After uploading it fetches `<url>/version.json` and
+before any network call, and refuses a dirty tree or a missing/dirty/stale
+`dist/`. Production additionally needs `--yes`, `DEPLOY_PRODUCTION_URL` and
+`DEPLOY_PRODUCTION_FOLDER`. After uploading it fetches `<url>/version.json` and
 fails unless the live SHA equals the build's SHA. CI: `.github/workflows/preview.yml`
-(manual; `preview` environment secrets `DEPLOY_TOKEN`, `DEPLOY_ENDPOINT`,
-variable `DEPLOY_PREVIEW_URL`), which then runs `scripts/capture-state.mjs`
+(manual; `preview` environment secret `DEPLOY_TOKEN`, variables
+`DEPLOY_PREVIEW_URL` and optionally `DEPLOY_ENDPOINT`, `DEPLOY_PREVIEW_FOLDER`), which then runs `scripts/capture-state.mjs`
 against the live URL.
 
-### Receiver contract (what `deploy.py` sends)
+### Storage manager contract (what `deploy.py` sends)
 
-`POST $DEPLOY_ENDPOINT/releases/{preview|production}`
+`POST $DEPLOY_ENDPOINT/api/deploy/rain-edit/bundle`
 
-- `Authorization: Bearer $DEPLOY_TOKEN`
-- `Content-Type: application/gzip`; body = tar.gz of `dist/` (no `*.map`)
-- `X-Release-Sha` (full commit), `X-Release-Sha256` (body digest), `X-Keep-Releases` (≥ 2)
-- 2xx on success. The receiver must unpack into a new release directory, switch
-  the live pointer atomically, and **keep the previous release(s)** so rollback
-  (release-candidate issue) is a pointer flip.
+- `X-Deploy-Token: $DEPLOY_TOKEN`
+- `multipart/form-data` with `target_folder` (the folder for this target) and
+  `bundle` = `build.zip`, a zip of `dist/` (no `*.map`)
+- Expected answer: `200` with JSON `{"uploaded": N, "failed": [{"path", "error"}]}`.
+  Any `failed` entry fails the deploy.
 
-This contract is `deploy.py`'s own design, tested only against a local mock
-(`tests/deploy.test.js`). It has **not** been confirmed against any real host.
+This is the endpoint the pre-release `deploy.py` used (history up to
+`07ed4b5`); its request shape is copied from that script and tested against a
+local mock (`tests/deploy.test.js`), not yet against the live server.
+
+**No rollback on the server.** The storage manager overwrites files in place and
+keeps no previous release, and the swap is not atomic (old hashed assets stay
+behind, which is harmless). To roll back, check out the previous commit, run
+`npm ci && npm run build`, and deploy it again. `verify_live` still checks that
+`version.json` serves the expected SHA after every upload.
 
 ## Rotating the deploy token (owner action)
 
 `AGENTS.md` records that a deploy token was once committed, and the repository
 is public: treat it as compromised.
 
-1. Issue a new token in the secret manager / on the receiver; store it only as
-   the `DEPLOY_TOKEN` secret (CI) and in the maintainer's shell.
-2. Revoke the old token on the receiver.
+1. Issue a new token on the storage manager; store it only as the
+   `DEPLOY_TOKEN` secret (CI `preview` environment) and in the maintainer's shell.
+2. Revoke the old token on the storage manager. If other projects deploy
+   through it with the same token, give them the new one at the same time.
 3. Prove it: a request with the old token must be rejected (record the status
    code only — never the token).
 4. Decide on a history rewrite (`git filter-repo` / BFG) to purge it from public

@@ -1,43 +1,55 @@
 #!/usr/bin/env python3
-"""Deploy dist/ to the preview or production host.
+"""Deploy dist/ to the preview or production host through the storage manager.
 
     python deploy.py --target preview [--dry-run]
     python deploy.py --target production --yes
 
+The build is zipped and POSTed to the storage manager's bundle endpoint
+(`/api/deploy/<project>/bundle`), which unpacks it and pushes the files to the
+web host over SFTP; the SFTP credentials never leave the server.
+
 Credentials and host settings come ONLY from the process environment (this
 script never reads .env files or accepts a token on the command line):
 
-    DEPLOY_TOKEN         required for a real deploy; checked before any network call
-    DEPLOY_ENDPOINT      base URL of the release receiver (see docs/release/hosting.md)
-    DEPLOY_PREVIEW_URL   public URL of the preview site     (target=preview)
-    DEPLOY_PRODUCTION_URL public URL of the production site (target=production)
+    DEPLOY_TOKEN             required for a real deploy; checked before any network call
+    DEPLOY_ENDPOINT          storage manager base URL (default https://storage.noahcohn.com)
+    DEPLOY_PREVIEW_URL       public URL of the preview site     (target=preview)
+    DEPLOY_PRODUCTION_URL    public URL of the production site (target=production)
+    DEPLOY_PREVIEW_FOLDER    storage manager target folder for preview (default rain-edit)
+    DEPLOY_PRODUCTION_FOLDER storage manager target folder for production (required)
 
 Guards (all must pass, for --dry-run too, so a rehearsal shows the real verdict):
   * the git working tree is clean (tracked files);
   * dist/version.json exists, is not marked dirty, and its sha equals HEAD, so a
     stale or hand-edited dist/ is refused (rebuild with `npm run build`).
 
-Source maps (*.map) are never uploaded. The receiver must keep the previous
-release(s) available for rollback; --keep tells it how many to retain.
+Source maps (*.map) are never uploaded. The storage manager overwrites files in
+place and keeps no previous release: roll back by checking out the previous
+commit, rebuilding and deploying it again.
 """
 
 from __future__ import annotations
 
 import argparse
-import hashlib
 import io
 import json
 import os
 import subprocess
 import sys
-import tarfile
 import time
+import uuid
 import urllib.error
 import urllib.request
+import zipfile
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
+PROJECT_NAME = "rain-edit"
+DEFAULT_ENDPOINT = "https://storage.noahcohn.com"
+TOKEN_HEADER = "X-Deploy-Token"
 TARGET_URL_ENV = {"preview": "DEPLOY_PREVIEW_URL", "production": "DEPLOY_PRODUCTION_URL"}
+TARGET_FOLDER_ENV = {"preview": "DEPLOY_PREVIEW_FOLDER", "production": "DEPLOY_PRODUCTION_FOLDER"}
+DEFAULT_FOLDER = {"preview": PROJECT_NAME, "production": ""}  # production has no default
 
 
 class DeployError(Exception):
@@ -80,43 +92,64 @@ def check_dist(dist: Path, head: str) -> dict:
 
 
 def package(dist: Path) -> tuple[bytes, list[str]]:
-    """Deterministic tar.gz of dist/ without source maps. Returns (bytes, names)."""
+    """Deterministic zip of dist/ without source maps. Returns (bytes, names)."""
     names = sorted(
-        str(p.relative_to(dist))
+        p.relative_to(dist).as_posix()
         for p in dist.rglob("*")
         if p.is_file() and p.suffix != ".map"
     )
     buf = io.BytesIO()
-    with tarfile.open(fileobj=buf, mode="w:gz", compresslevel=9) as tar:
+    with zipfile.ZipFile(buf, "w", compression=zipfile.ZIP_DEFLATED, compresslevel=9) as archive:
         for name in names:
-            info = tarfile.TarInfo(name)
-            data = (dist / name).read_bytes()
-            info.size, info.mtime, info.mode = len(data), 0, 0o644
-            tar.addfile(info, io.BytesIO(data))
+            info = zipfile.ZipInfo(name, date_time=(1980, 1, 1, 0, 0, 0))
+            info.compress_type = zipfile.ZIP_DEFLATED
+            info.external_attr = 0o644 << 16
+            archive.writestr(info, (dist / name).read_bytes())
     return buf.getvalue(), names
 
 
-def upload(endpoint: str, token: str, target: str, version: dict, body: bytes, keep: int) -> None:
+def multipart(fields: dict[str, str], file_field: str, filename: str, data: bytes) -> tuple[bytes, str]:
+    """Encode a multipart/form-data body (stdlib only). Returns (body, content type)."""
+    boundary = f"----rain-edit-{uuid.uuid4().hex}"
+    out = io.BytesIO()
+    for key, value in fields.items():
+        out.write(f"--{boundary}\r\nContent-Disposition: form-data; name=\"{key}\"\r\n\r\n".encode())
+        out.write(value.encode() + b"\r\n")
+    out.write(
+        f"--{boundary}\r\nContent-Disposition: form-data; name=\"{file_field}\"; "
+        f"filename=\"{filename}\"\r\nContent-Type: application/zip\r\n\r\n".encode()
+    )
+    out.write(data + b"\r\n")
+    out.write(f"--{boundary}--\r\n".encode())
+    return out.getvalue(), f"multipart/form-data; boundary={boundary}"
+
+
+def upload(endpoint: str, token: str, folder: str, body: bytes) -> int:
+    """POST the zip to the storage manager's bundle endpoint. Returns files uploaded."""
+    form, content_type = multipart({"target_folder": folder}, "bundle", "build.zip", body)
     request = urllib.request.Request(
-        f"{endpoint.rstrip('/')}/releases/{target}",
-        data=body,
+        f"{endpoint.rstrip('/')}/api/deploy/{PROJECT_NAME}/bundle",
+        data=form,
         method="POST",
-        headers={
-            "Authorization": f"Bearer {token}",
-            "Content-Type": "application/gzip",
-            "X-Release-Sha": version["sha"],
-            "X-Release-Sha256": hashlib.sha256(body).hexdigest(),
-            "X-Keep-Releases": str(keep),
-        },
+        headers={TOKEN_HEADER: token, "Content-Type": content_type},
     )
     try:
         with urllib.request.urlopen(request, timeout=300) as resp:
-            if not 200 <= resp.status < 300:
-                raise DeployError(f"receiver answered HTTP {resp.status}")
+            raw = resp.read()
     except urllib.error.HTTPError as exc:
-        raise DeployError(f"receiver rejected the release: HTTP {exc.code}") from exc
+        raise DeployError(f"storage manager rejected the bundle: HTTP {exc.code}") from exc
     except urllib.error.URLError as exc:
-        raise DeployError(f"could not reach the receiver: {exc.reason}") from exc
+        raise DeployError(f"could not reach the storage manager: {exc.reason}") from exc
+    try:
+        result = json.loads(raw)
+    except ValueError as exc:
+        raise DeployError("storage manager answered with something other than JSON") from exc
+    failed = result.get("failed") or []
+    if failed:
+        paths = ", ".join(str(f.get("path", "?")) for f in failed[:5])
+        more = f" and {len(failed) - 5} more" if len(failed) > 5 else ""
+        raise DeployError(f"{len(failed)} file(s) failed to upload: {paths}{more}")
+    return int(result.get("uploaded", 0))
 
 
 def verify_live(public_url: str, sha: str, attempts: int = 5) -> None:
@@ -140,18 +173,16 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--target", choices=sorted(TARGET_URL_ENV), required=True)
     parser.add_argument("--dry-run", action="store_true", help="run every check, upload nothing")
     parser.add_argument("--yes", action="store_true", help="confirm a production deploy")
-    parser.add_argument("--keep", type=int, default=3, help="releases the host retains (>= 2)")
     parser.add_argument("--dist", default="dist")
     parser.add_argument("--repo-root", default=str(ROOT), help=argparse.SUPPRESS)
     args = parser.parse_args(argv)
 
     try:
-        if args.keep < 2:
-            raise DeployError("--keep must be at least 2 so the previous release stays available")
         env = os.environ
         token = env.get("DEPLOY_TOKEN", "")
-        endpoint = env.get("DEPLOY_ENDPOINT", "")
+        endpoint = env.get("DEPLOY_ENDPOINT", "") or DEFAULT_ENDPOINT
         public_url = env.get(TARGET_URL_ENV[args.target], "")
+        folder = env.get(TARGET_FOLDER_ENV[args.target], "") or DEFAULT_FOLDER[args.target]
 
         # 1. Credentials/config first: nothing below touches the network without them.
         if not args.dry_run:
@@ -159,8 +190,8 @@ def main(argv: list[str] | None = None) -> int:
                 name
                 for name, value in (
                     ("DEPLOY_TOKEN", token),
-                    ("DEPLOY_ENDPOINT", endpoint),
                     (TARGET_URL_ENV[args.target], public_url),
+                    (TARGET_FOLDER_ENV[args.target], folder),
                 )
                 if not value
             ]
@@ -180,14 +211,16 @@ def main(argv: list[str] | None = None) -> int:
         print(f"target:  {args.target}")
         print(f"sha:     {version['sha']}")
         print(f"built:   {version.get('builtAt')}  (version {version.get('version')})")
-        print(f"package: {len(names)} files, {len(body) / 1e6:.1f} MB gz (source maps excluded)")
+        print(f"package: {len(names)} files, {len(body) / 1e6:.1f} MB zip (source maps excluded)")
+        print(f"folder:  {folder or '(not set)'} via {endpoint}")
         print(f"token:   {'set' if token else 'not set (not needed for --dry-run)'}")
 
         if args.dry_run:
             print("dry run: all checks passed, nothing uploaded")
             return 0
 
-        upload(endpoint, token, args.target, version, body, args.keep)
+        uploaded = upload(endpoint, token, folder, body)
+        print(f"uploaded: {uploaded} files")
         verify_live(public_url, version["sha"])
         print(f"deployed: {public_url}\nlive sha: {version['sha']}")
         return 0

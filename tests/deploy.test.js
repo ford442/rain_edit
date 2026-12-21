@@ -60,7 +60,7 @@ test("deploy refuses before any network call when credentials are missing", { sk
   const { dir } = fixtureRepo();
   const res = await run(["--target", "preview", "--repo-root", dir]);
   assert.equal(res.code, 1);
-  assert.match(res.err, /missing environment variable\(s\): DEPLOY_TOKEN, DEPLOY_ENDPOINT, DEPLOY_PREVIEW_URL/);
+  assert.match(res.err, /missing environment variable\(s\): DEPLOY_TOKEN, DEPLOY_PREVIEW_URL$/m);
 });
 
 test("dry run passes on a clean tree with a fresh dist and excludes source maps", { skip }, async () => {
@@ -88,7 +88,7 @@ test("deploy refuses a stale dist, a dirty build and a dirty tree", { skip }, as
   assert.match(res.err, /uncommitted changes/);
 });
 
-test("production needs --yes and --keep must preserve a previous release", { skip }, async () => {
+test("production needs --yes and its own target folder", { skip }, async () => {
   const { dir } = fixtureRepo();
   const env = {
     DEPLOY_TOKEN: "test-token",
@@ -96,12 +96,16 @@ test("production needs --yes and --keep must preserve a previous release", { ski
     DEPLOY_PRODUCTION_URL: "http://127.0.0.1:9",
   };
   let res = await run(["--target", "production", "--repo-root", dir], env);
+  assert.equal(res.code, 1);
+  assert.match(res.err, /missing environment variable\(s\): DEPLOY_PRODUCTION_FOLDER/);
+  res = await run(["--target", "production", "--repo-root", dir], {
+    ...env,
+    DEPLOY_PRODUCTION_FOLDER: "rain-edit-prod",
+  });
   assert.match(res.err, /production deploys need --yes/);
-  res = await run(["--target", "preview", "--keep", "1", "--dry-run", "--repo-root", dir]);
-  assert.match(res.err, /--keep must be at least 2/);
 });
 
-test("deploy uploads to the receiver and verifies the live sha", { skip }, async () => {
+test("deploy uploads the zip to the storage manager and verifies the live sha", { skip }, async () => {
   const { dir, head } = fixtureRepo();
   const seen = {};
   let live = "old";
@@ -109,12 +113,13 @@ test("deploy uploads to the receiver and verifies the live sha", { skip }, async
     if (req.method === "POST") {
       seen.path = req.url;
       seen.headers = req.headers;
-      let size = 0;
-      req.on("data", (c) => (size += c.length));
+      const chunks = [];
+      req.on("data", (c) => chunks.push(c));
       req.on("end", () => {
-        seen.size = size;
-        live = req.headers["x-release-sha"];
-        res.writeHead(201).end();
+        seen.body = Buffer.concat(chunks).toString("latin1");
+        live = head;
+        res.writeHead(200, { "Content-Type": "application/json" });
+        res.end(JSON.stringify({ uploaded: 3, failed: [] }));
       });
     } else {
       res.writeHead(200, { "Content-Type": "application/json" });
@@ -130,13 +135,41 @@ test("deploy uploads to the receiver and verifies the live sha", { skip }, async
       DEPLOY_PREVIEW_URL: `${base}/rain-edit/`,
     });
     assert.equal(res.code, 0, res.err);
-    assert.equal(seen.path, "/releases/preview");
-    assert.equal(seen.headers.authorization, "Bearer test-token");
-    assert.equal(seen.headers["x-release-sha"], head);
-    assert.equal(seen.headers["x-keep-releases"], "3");
-    assert.ok(seen.size > 0);
+    assert.equal(seen.path, "/api/deploy/rain-edit/bundle");
+    assert.equal(seen.headers["x-deploy-token"], "test-token");
+    assert.match(seen.headers["content-type"], /^multipart\/form-data; boundary=/);
+    assert.match(seen.body, /name="target_folder"\r\n\r\nrain-edit\r\n/);
+    assert.match(seen.body, /name="bundle"; filename="build.zip"/);
+    assert.match(seen.body, /PK\x03\x04/); // a zip archive
+    assert.match(seen.body, /assets\/app\.js/);
+    assert.doesNotMatch(seen.body, /app\.js\.map/);
+    assert.match(res.out, /uploaded: 3 files/);
     assert.match(res.out, new RegExp(`live sha: ${head}`));
     assert.doesNotMatch(res.out + res.err, /test-token/);
+  } finally {
+    server.close();
+  }
+});
+
+test("deploy fails when the storage manager reports failed files", { skip }, async () => {
+  const { dir } = fixtureRepo();
+  const server = createServer((req, res) => {
+    req.resume();
+    req.on("end", () => {
+      res.writeHead(200, { "Content-Type": "application/json" });
+      res.end(JSON.stringify({ uploaded: 2, failed: [{ path: "assets/app.js", error: "timeout" }] }));
+    });
+  });
+  await new Promise((r) => server.listen(0, "127.0.0.1", r));
+  const base = `http://127.0.0.1:${server.address().port}`;
+  try {
+    const res = await run(["--target", "preview", "--repo-root", dir], {
+      DEPLOY_TOKEN: "test-token",
+      DEPLOY_ENDPOINT: base,
+      DEPLOY_PREVIEW_URL: `${base}/rain-edit/`,
+    });
+    assert.equal(res.code, 1);
+    assert.match(res.err, /1 file\(s\) failed to upload: assets\/app\.js/);
   } finally {
     server.close();
   }
