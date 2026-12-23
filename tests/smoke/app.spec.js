@@ -49,6 +49,25 @@ test("controls remain reachable in a short viewport", async ({ page }) => {
   await expect(page.locator("#storm-intensity")).toBeVisible();
 });
 
+test("clicking the editor area focuses Monaco so typing lands", async ({ page }) => {
+  await page.setViewportSize({ width: 1024, height: 594 });
+  await page.goto("/");
+  await page.waitForFunction(() => window.tabManager?.files.length > 0);
+  await expect(page.locator("#editor .view-line").first()).toBeVisible();
+
+  // Window coordinates, not a Monaco locator: a collapsed or covered #editor
+  // must fail here rather than have the click follow it around.
+  for (const [i, [x, y]] of [[300, 150], [600, 300], [900, 480]].entries()) {
+    // Boot focuses the editor itself, so drop that: the click must earn it back.
+    await page.evaluate(() => document.activeElement?.blur());
+    await page.mouse.click(x, y);
+    await page.keyboard.type(`clicked${i}`);
+    await expect
+      .poll(() => page.evaluate(() => window.tabManager.editor.getValue()))
+      .toContain(`clicked${i}`);
+  }
+});
+
 test("initializes Monaco and both rain canvases", async ({ page }) => {
   const pageErrors = [];
   page.on("pageerror", (error) => pageErrors.push(error.message));
