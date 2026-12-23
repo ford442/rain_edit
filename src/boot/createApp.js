@@ -345,7 +345,6 @@ export function createApp({ doc = document, win = window, clock = appClock } = {
     echoLayerEl,
     tabManager,
     referenceManager,
-    connectionManager,
     fogManager,
     weatherSystem,
     rainScene,

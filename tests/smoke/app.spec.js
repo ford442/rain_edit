@@ -50,6 +50,8 @@ test("controls remain reachable in a short viewport", async ({ page }) => {
 });
 
 test("clicking the editor area focuses Monaco so typing lands", async ({ page }) => {
+  const pageErrors = [];
+  page.on("pageerror", (error) => pageErrors.push(error.message));
   await page.setViewportSize({ width: 1024, height: 594 });
   await page.goto("/");
   await page.waitForFunction(() => window.tabManager?.files.length > 0);
@@ -66,6 +68,8 @@ test("clicking the editor area focuses Monaco so typing lands", async ({ page })
       .poll(() => page.evaluate(() => window.tabManager.editor.getValue()))
       .toContain(`clicked${i}`);
   }
+  // Focus and caret moves run the editor-effect listeners; none may throw.
+  expect(pageErrors).toEqual([]);
 });
 
 test("initializes Monaco and both rain canvases", async ({ page }) => {

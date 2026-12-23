@@ -24,7 +24,6 @@ function restartClass(echo, cls, ms) {
  *   echoLayerEl: HTMLElement | null,
  *   tabManager: import("../TabManager.js").TabManager,
  *   referenceManager: any,
- *   connectionManager: any,
  *   fogManager: any,
  *   weatherSystem: import("../rain/WeatherSystem.js").WeatherSystem,
  *   rainScene: import("../rain/RainScene.js").RainScene,
@@ -33,7 +32,7 @@ function restartClass(echo, cls, ms) {
  * }} deps
  */
 export function bindEditorEffects(deps) {
-  const { editor, monaco, editorEl, echoLayerEl, tabManager, referenceManager, connectionManager, fogManager, weatherSystem, rainScene, atmosphere, portals } = deps;
+  const { editor, monaco, editorEl, echoLayerEl, tabManager, referenceManager, fogManager, weatherSystem, rainScene, atmosphere, portals } = deps;
   const echoes = () => (echoLayerEl ? echoLayerEl.querySelectorAll(".echo-document") : []);
   const raindrops = () => rainScene.raindrops;
 
@@ -103,11 +102,10 @@ export function bindEditorEffects(deps) {
     }
     fogManager?.clearFogAt(x + rect.left, y + rect.top, 80);
 
-    // Focus link: tether the word under the caret to notes and echoes.
+    // Resonance: surface echoes that contain the word under the caret.
     const model = editor.getModel();
     const wordAtPosition = model ? model.getWordAtPosition(e.position) : null;
     const currentWord = wordAtPosition ? wordAtPosition.word : null;
-    connectionManager?.setEditorFocus?.(currentWord || "___CURSOR_TETHER___", x + rect.left, y + rect.top + 10);
 
     if (!echoLayerEl) return;
     const all = /** @type {NodeListOf<HTMLElement>} */ (echoLayerEl.querySelectorAll(".echo-document"));
@@ -165,7 +163,6 @@ export function bindEditorEffects(deps) {
       }
     });
 
-    connectionManager?.setEchoFocus?.(matched);
     matched.forEach((m) => {
       if (m.isHovered && Math.random() > 0.7) {
         spawnSemanticSpark(m.left + m.width / 2, m.top + m.height / 2);
