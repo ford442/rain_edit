@@ -261,8 +261,10 @@ export const Cabinet3DMethodsMixin = {
       const wMesh = new THREE.LineSegments(wGeo, wMat);
       mesh.add(wMesh);
 
-      // Text sprite label
+      // Text sprite label. It hangs below the cube, so it shares the cube's
+      // userData to make a click on the name open the category too.
       const sprite = this._makeTextSprite(name);
+      sprite.userData = mesh.userData;
       sprite.position.set(0, -(CAT_CUBE_SIZE / 2 + 0.25), 0);
       mesh.add(sprite);
     });

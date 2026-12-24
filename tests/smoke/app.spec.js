@@ -391,3 +391,31 @@ test("untrusted file names and content cannot inject HTML", async ({ page }) => 
   expect(result.pwned).toBe(0);
   expect(pageErrors).toEqual([]);
 });
+
+test("clicking a cabinet category's name opens that category", async ({ page }) => {
+  await page.route("**/api/notes/list", (route) =>
+    route.fulfill({
+      json: [{ name: "alpha" }, { name: "beta" }],
+      headers: { "access-control-allow-origin": "*" },
+    }),
+  );
+  await page.setViewportSize({ width: 1024, height: 594 });
+  await page.goto("/");
+  await page.waitForFunction(() => Boolean(window.tabManager));
+  await exposeAppContext(page);
+  await page.locator("#btn-cabinet").click();
+
+  // The lower half of the "notes" label, which hangs clear of its cube.
+  const point = await page.evaluate(() => {
+    const cabinet = __appCtx.cabinet3D;
+    const cube = cabinet._catMeshes.find((mesh) => mesh.userData.catName === "notes");
+    const label = cube.children.find((child) => child.isSprite);
+    cube.updateWorldMatrix(true, true);
+    const world = label.getWorldPosition(cube.position.clone());
+    world.y -= 0.1;
+    return cabinet._worldToScreen(world);
+  });
+  await page.mouse.click(point.x, point.y);
+
+  await expect(page.locator("#cabinet-hint")).toContainText("notes: 2 file(s)");
+});
