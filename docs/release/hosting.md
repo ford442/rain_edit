@@ -111,9 +111,24 @@ local mock (`tests/deploy.test.js`), not yet against the live server.
 
 **No rollback on the server.** The storage manager overwrites files in place and
 keeps no previous release, and the swap is not atomic (old hashed assets stay
-behind, which is harmless). To roll back, check out the previous commit, run
-`npm ci && npm run build`, and deploy it again. `verify_live` still checks that
-`version.json` serves the expected SHA after every upload.
+behind, which is harmless). `verify_live` still checks that `version.json`
+serves the expected SHA after every upload.
+
+To roll back, rebuild the earlier commit in a separate worktree and upload it
+with the **current** `deploy.py`. Don't run the earlier commit's own
+`deploy.py`: commits from before the storage manager switch carry a client that
+posts to a `/releases/{target}` receiver that no host runs.
+
+```bash
+git worktree add ../rain_edit-rollback <good-commit>
+(cd ../rain_edit-rollback && npm ci && npm run build)
+python deploy.py --target preview --repo-root ../rain_edit-rollback --dry-run
+python deploy.py --target preview --repo-root ../rain_edit-rollback
+git worktree remove ../rain_edit-rollback
+```
+
+`--repo-root` makes the guards check the worktree's tree and `dist/` against
+its own HEAD, so the SHA check passes for the commit being restored.
 
 ## Rotating the deploy token (owner action)
 
