@@ -111,9 +111,36 @@ local mock (`tests/deploy.test.js`), not yet against the live server.
 
 **No rollback on the server.** The storage manager overwrites files in place and
 keeps no previous release, and the swap is not atomic (old hashed assets stay
-behind, which is harmless). To roll back, check out the previous commit, run
-`npm ci && npm run build`, and deploy it again. `verify_live` still checks that
-`version.json` serves the expected SHA after every upload.
+behind, which is harmless). `verify_live` still checks that `version.json`
+serves the expected SHA after every upload.
+
+To roll back, rebuild the earlier commit in a separate worktree and upload it
+with the **current** `deploy.py`. Don't run the earlier commit's own
+`deploy.py`: commits from before the storage manager switch carry a client that
+posts to a `/releases/{target}` receiver that no host runs.
+
+```bash
+set -e                                   # stop at the first failing step
+GOOD=$(git rev-parse --verify '<good-commit>^{commit}')
+WT=../rain_edit-rollback                 # must not exist yet; remove a stale one first
+git worktree add --detach "$WT" "$GOOD"
+test "$(git -C "$WT" rev-parse HEAD)" = "$GOOD"   # the worktree is at the commit you asked for
+(cd "$WT" && npm ci && npm run build)
+python deploy.py --target preview --repo-root "$WT" --dry-run
+python deploy.py --target preview --repo-root "$WT"
+git worktree remove "$WT"
+```
+
+`set -e` matters: if `git worktree add` fails (for example because a worktree
+from an earlier attempt is still there), the steps after it would otherwise
+build and deploy whatever that old worktree holds.
+
+Only commits from `07ed4b5` (the release track, #375) onward can be rolled back
+to this way: older builds don't write `dist/version.json`, and `deploy.py`
+refuses a build without it.
+
+`--repo-root` makes the guards check the worktree's tree and `dist/` against
+its own HEAD, so the SHA check passes for the commit being restored.
 
 ## Rotating the deploy token (owner action)
 
