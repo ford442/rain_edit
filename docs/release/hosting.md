@@ -120,12 +120,24 @@ with the **current** `deploy.py`. Don't run the earlier commit's own
 posts to a `/releases/{target}` receiver that no host runs.
 
 ```bash
-git worktree add ../rain_edit-rollback <good-commit>
-(cd ../rain_edit-rollback && npm ci && npm run build)
-python deploy.py --target preview --repo-root ../rain_edit-rollback --dry-run
-python deploy.py --target preview --repo-root ../rain_edit-rollback
-git worktree remove ../rain_edit-rollback
+set -e                                   # stop at the first failing step
+GOOD=$(git rev-parse --verify '<good-commit>^{commit}')
+WT=../rain_edit-rollback                 # must not exist yet; remove a stale one first
+git worktree add --detach "$WT" "$GOOD"
+test "$(git -C "$WT" rev-parse HEAD)" = "$GOOD"   # the worktree is at the commit you asked for
+(cd "$WT" && npm ci && npm run build)
+python deploy.py --target preview --repo-root "$WT" --dry-run
+python deploy.py --target preview --repo-root "$WT"
+git worktree remove "$WT"
 ```
+
+`set -e` matters: if `git worktree add` fails (for example because a worktree
+from an earlier attempt is still there), the steps after it would otherwise
+build and deploy whatever that old worktree holds.
+
+Only commits from `07ed4b5` (the release track, #375) onward can be rolled back
+to this way: older builds don't write `dist/version.json`, and `deploy.py`
+refuses a build without it.
 
 `--repo-root` makes the guards check the worktree's tree and `dist/` against
 its own HEAD, so the SHA check passes for the commit being restored.
