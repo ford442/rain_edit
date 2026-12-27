@@ -24,8 +24,10 @@ Guards (all must pass, for --dry-run too, so a rehearsal shows the real verdict)
     stale or hand-edited dist/ is refused (rebuild with `npm run build`).
 
 Source maps (*.map) are never uploaded. The storage manager overwrites files in
-place and keeps no previous release: roll back by checking out the previous
-commit, rebuilding and deploying it again.
+place and keeps no previous release. To roll back, build the earlier commit in a
+separate worktree and run THIS deploy.py with --repo-root pointing at it; an
+older commit's own deploy.py may speak a different upload contract
+(see docs/release/hosting.md).
 """
 
 from __future__ import annotations
@@ -174,7 +176,7 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dry-run", action="store_true", help="run every check, upload nothing")
     parser.add_argument("--yes", action="store_true", help="confirm a production deploy")
     parser.add_argument("--dist", default="dist")
-    parser.add_argument("--repo-root", default=str(ROOT), help=argparse.SUPPRESS)
+    parser.add_argument("--repo-root", default=str(ROOT), help="checkout to deploy (default: this one); used for rollback")
     args = parser.parse_args(argv)
 
     try:
